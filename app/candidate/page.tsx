@@ -1,5 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import Loading from "@/app/loading";
 import Link from "next/link";
 import { button, buttonQuiet, card, link } from "@/components/styles";
 import { Badge, EmptyState, PageHeading } from "@/components/ui";
@@ -14,7 +16,16 @@ export const metadata: Metadata = { title: "My applications", robots: { index: f
 
 const CLOSED_STAGES = ["hired", "rejected", "withdrawn"];
 
-export default async function CandidatePage() {
+// Session and data are read inside this boundary, so navigating here paints at once.
+export default function CandidatePage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Content />
+    </Suspense>
+  );
+}
+
+async function Content() {
   const user = await requireUser("/candidate");
 
   const [applications, profiles] = await Promise.all([

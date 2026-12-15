@@ -1,5 +1,6 @@
 import { SITE_URL, formatSalary } from "@/lib/format";
 import { getCompanyBySlug, searchJobs } from "@/lib/jobs";
+import { EMPLOYMENT_TYPE, WORK_ARRANGEMENT } from "@/lib/taxonomy";
 
 // Public, read-only feed of one company's open jobs. This is the contract website widgets,
 // the WordPress plugin and SDKs will build on, so it exposes only what the job page already shows.
@@ -13,8 +14,12 @@ export async function GET(request: Request, { params }: RouteContext<"/api/v1/co
   const company = await getCompanyBySlug(slug);
   if (!company) return Response.json({ error: "Company not found" }, { status: 404, headers });
 
-  const page = Number(new URL(request.url).searchParams.get("page")) || 1;
-  const result = await searchJobs({ company: slug, page });
+  const query = new URL(request.url).searchParams;
+  const result = await searchJobs({
+    company: slug,
+    q: query.get("q") ?? undefined,
+    page: Number(query.get("page")) || 1,
+  });
 
   return Response.json(
     {
@@ -25,7 +30,9 @@ export async function GET(request: Request, { params }: RouteContext<"/api/v1/co
         city: job.city,
         area: job.area,
         employmentType: job.employmentType,
+        employmentTypeLabel: EMPLOYMENT_TYPE[job.employmentType],
         workArrangement: job.workArrangement,
+        workArrangementLabel: WORK_ARRANGEMENT[job.workArrangement],
         salary: formatSalary(job), // null when the employer keeps pay private
         publishedAt: job.publishedAt,
         url: `${SITE_URL}/jobs/${job.slug}`,

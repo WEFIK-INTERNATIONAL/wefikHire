@@ -1,5 +1,7 @@
 import { count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import Loading from "@/app/loading";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { button, card, input, link } from "@/components/styles";
@@ -7,14 +9,23 @@ import { Badge, EmptyState, Field, Options, PageHeading, VerifiedBadge } from "@
 import { application, job } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createCompany } from "@/lib/employer-actions";
-import { formatDate } from "@/lib/format";
+import { SITE_URL, formatDate } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { getWorkspace, requireUser } from "@/lib/session";
 import { COMPANY_TYPE, JOB_STATUS } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "Hire", robots: { index: false } };
 
-export default async function EmployerPage() {
+// Session and data are read inside this boundary, so navigating here paints at once.
+export default function EmployerPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <Content />
+    </Suspense>
+  );
+}
+
+async function Content() {
   await requireUser("/employer");
   const workspace = await getWorkspace();
   if (!workspace) return <CompanyOnboarding />;
@@ -44,7 +55,7 @@ export default async function EmployerPage() {
         </Link>
       </PageHeading>
 
-      <p className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {company.verification === "unverified" ? <Badge>Not yet verified</Badge> : <VerifiedBadge level={company.verification} />}
         <Link href={`/companies/${company.slug}`} className={link}>
           Your careers page
@@ -53,6 +64,17 @@ export default async function EmployerPage() {
           Jobs feed (JSON)
         </a>
       </p>
+
+      <details className={`${card} mb-8 px-4`}>
+        <summary className="min-h-11 cursor-pointer content-center font-medium">Show these jobs on your own website</summary>
+        <p className="text-sm text-muted">
+          Paste this into your site where the jobs should appear. It works on any website and stays up to date.
+        </p>
+        {/* select-all: one tap selects the whole snippet, ready to copy. */}
+        <pre className="my-4 select-all overflow-x-auto rounded-lg bg-foreground/8 p-3 text-sm">
+          <code>{`<div data-hiring-board data-company="${company.slug}"></div>\n<script src="${SITE_URL}/embed/v1/widget.js" defer></script>`}</code>
+        </pre>
+      </details>
 
       {jobs.length === 0 ? (
         <EmptyState>You have not posted a job yet. Post one to start receiving applications.</EmptyState>

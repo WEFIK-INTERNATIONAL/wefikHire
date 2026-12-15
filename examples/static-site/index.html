@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Careers — Example Company</title>
+    <style>
+      /* This page's own look. The jobs widget keeps its own styles and ignores these. */
+      body { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; font-family: Georgia, serif; line-height: 1.6; }
+      a { color: crimson; }
+    </style>
+  </head>
+  <body>
+    <h1>Careers at Example Company</h1>
+    <p>
+      A plain HTML page with no framework and no backend. The open jobs below come from wefikHire and stay up to
+      date on their own.
+    </p>
+
+    <!-- 1. Put this where the jobs should appear. data-company is the last part of your careers page address. -->
+    <div data-hiring-board data-company="wefik-demo-stores" data-layout="grid"></div>
+
+    <!-- 2. Load the widget once per page. Replace the address with your wefikHire site. -->
+    <script src="http://localhost:3000/embed/v1/widget.js" defer></script>
+  </body>
+</html>
