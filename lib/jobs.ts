@@ -1,0 +1,139 @@
+import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
+import { company, job } from "@/db/schema";
+import { db } from "@/lib/db";
+import { EMPLOYMENT_TYPE, INDUSTRIES, WORK_ARRANGEMENT, WORK_CATEGORY } from "@/lib/taxonomy";
+
+export const PAGE_SIZE = 20;
+
+/**
+ * Published and not past its deadline. The single definition of "open" shared by
+ * listings, the sitemap, the public API, structured data and the apply action.
+ */
+export const isLive = sql<boolean>`(${job.status} = 'published' and (${job.expiresAt} is null or ${job.expiresAt} > now()))`;
+
+const listing = {
+  id: job.id,
+  slug: job.slug,
+  title: job.title,
+  city: job.city,
+  area: job.area,
+  employmentType: job.employmentType,
+  workArrangement: job.workArrangement,
+  salaryMin: job.salaryMin,
+  salaryMax: job.salaryMax,
+  salaryPeriod: job.salaryPeriod,
+  salaryPublic: job.salaryPublic,
+  experienceMin: job.experienceMin,
+  vacancies: job.vacancies,
+  publishedAt: job.publishedAt,
+  companyName: company.name,
+  companySlug: company.slug,
+  verification: company.verification,
+};
+
+export type JobListing = Awaited<ReturnType<typeof searchJobs>>["jobs"][number];
+
+export type JobFilters = {
+  q?: string;
+  city?: string;
+  type?: string;
+  arrangement?: string;
+  category?: string;
+  industry?: string;
+  company?: string;
+  page?: number;
+};
+
+// Filters arrive from the URL. Unknown enum values are dropped instead of reaching Postgres.
+const known = <T extends object>(labels: T, value?: string) =>
+  value && value in labels ? (value as keyof T & string) : undefined;
+
+const likePattern = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+
+export async function searchJobs(filters: JobFilters = {}) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("jobs");
+
+  const page = Math.min(Math.max(1, Math.trunc(filters.page ?? 1) || 1), 500);
+  const q = filters.q?.trim().slice(0, 100);
+  const city = filters.city?.trim().slice(0, 80);
+  const type = known(EMPLOYMENT_TYPE, filters.type);
+  const arrangement = known(WORK_ARRANGEMENT, filters.arrangement);
+  const category = known(WORK_CATEGORY, filters.category);
+  const industry = INDUSTRIES.find((name) => name === filters.industry);
+
+  const rows = await db
+    .select(listing)
+    .from(job)
+    .innerJoin(company, eq(company.id, job.companyId))
+    .where(
+      and(
+        isLive,
+        q
+          ? or(
+              // Same expression as job_search_idx so Postgres can use the GIN index.
+              sql`to_tsvector('english', ${job.title} || ' ' || ${job.description}) @@ websearch_to_tsquery('english', ${q})`,
+              ilike(job.title, likePattern(q)),
+              ilike(company.name, likePattern(q)),
+            )
+          : undefined,
+        city ? sql`lower(${job.city}) = lower(${city})` : undefined,
+        type && eq(job.employmentType, type),
+        arrangement && eq(job.workArrangement, arrangement),
+        category && eq(job.workCategory, category),
+        industry && eq(job.industry, industry),
+        filters.company ? eq(company.slug, filters.company) : undefined,
+      ),
+    )
+    .orderBy(desc(job.publishedAt))
+    .limit(PAGE_SIZE + 1)
+    .offset((page - 1) * PAGE_SIZE);
+
+  return { jobs: rows.slice(0, PAGE_SIZE), hasNext: rows.length > PAGE_SIZE, page };
+}
+
+/** A job as the public may see it. Drafts are never public. */
+export async function getJobBySlug(slug: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(`job:${slug}`);
+
+  const [row] = await db
+    .select({ job, company, isLive })
+    .from(job)
+    .innerJoin(company, eq(company.id, job.companyId))
+    .where(eq(job.slug, slug))
+    .limit(1);
+  return row && row.job.status !== "draft" ? row : null;
+}
+
+export async function getCompanyBySlug(slug: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(`company:${slug}`);
+
+  const [row] = await db.select().from(company).where(eq(company.slug, slug)).limit(1);
+  return row ?? null;
+}
+
+export async function getSitemapEntries() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("jobs");
+
+  // ponytail: one sitemap file holds 50k URLs. Split into a sitemap index before open jobs pass ~45k.
+  const jobs = await db
+    .select({ slug: job.slug, updatedAt: job.updatedAt })
+    .from(job)
+    .where(isLive)
+    .orderBy(desc(job.publishedAt))
+    .limit(45_000);
+  const companies = await db
+    .selectDistinct({ slug: company.slug })
+    .from(company)
+    .innerJoin(job, eq(job.companyId, company.id))
+    .where(isLive);
+  return { jobs, companies };
+}

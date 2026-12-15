@@ -1,0 +1,172 @@
+import { z } from "zod";
+import { isHttpUrl, splitList } from "./format";
+import {
+  COMPANY_TYPE,
+  EDUCATION,
+  EMPLOYMENT_TYPE,
+  INDUSTRIES,
+  JOB_STATUS,
+  SALARY_PERIOD,
+  SHIFT,
+  WORK_ARRANGEMENT,
+  WORK_CATEGORY,
+  keys,
+} from "./taxonomy";
+
+/** What a form action returns to its form: null on success, a message on failure. */
+export type FormState = { error: string } | null;
+
+const DAY = 86_400_000;
+export const MAX_DEADLINE_DAYS = 90;
+export const MAX_QUESTIONS = 10;
+
+const required = (label: string, max: number) =>
+  z
+    .string(`${label} is required`)
+    .trim()
+    .min(1, `${label} is required`)
+    .max(max, `${label} is too long`);
+
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, "That text is too long")
+    .optional()
+    .transform((value) => value || null);
+
+const int = (label: string, min: number, max: number) =>
+  z.coerce
+    .number(`${label} must be a number`)
+    .int(`${label} must be a whole number`)
+    .min(min, `${label} must be at least ${min}`)
+    .max(max, `${label} is too large`);
+
+const optionalAmount = z.preprocess(
+  (value) => (value === "" || value == null ? null : value),
+  z.coerce.number("Salary must be a number").int().min(0).max(100_000_000).nullable(),
+);
+
+const checkbox = z.preprocess((value) => value === "on", z.boolean());
+
+const list = z
+  .string()
+  .optional()
+  .transform((value) => splitList(value ?? ""));
+
+const optionalLink = z
+  .string()
+  .trim()
+  .max(300)
+  .optional()
+  .transform((value) => value || null)
+  .refine((value) => value === null || isHttpUrl(value), "Links must start with https://");
+
+const oneOf = <T extends Record<string, string>>(labels: T, label: string) =>
+  z.enum(keys(labels), `Choose a valid ${label}`);
+
+const questions = z.preprocess(
+  (value) => {
+    try {
+      return JSON.parse(typeof value === "string" && value ? value : "[]");
+    } catch {
+      return undefined;
+    }
+  },
+  z
+    .array(
+      z.object({
+        id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+        label: required("Question", 200),
+        type: z.enum(["text", "yes_no"]),
+        required: z.boolean(),
+      }),
+      "Screening questions are invalid",
+    )
+    .max(MAX_QUESTIONS, `You can ask up to ${MAX_QUESTIONS} questions`),
+);
+
+// The deadline is a calendar date; applications stay open until the end of that day in India.
+const deadline = z.iso
+  .date("Choose an application deadline")
+  .transform((date) => new Date(`${date}T23:59:59+05:30`))
+  .refine((date) => date.getTime() > Date.now(), "The deadline must be today or later")
+  .refine(
+    (date) => date.getTime() < Date.now() + (MAX_DEADLINE_DAYS + 1) * DAY,
+    `The deadline can be at most ${MAX_DEADLINE_DAYS} days away`,
+  );
+
+export const jobInput = z
+  .object({
+    title: required("Job title", 120),
+    description: required("Description", 10_000).min(30, "Describe the job in at least 30 characters"),
+    employmentType: oneOf(EMPLOYMENT_TYPE, "employment type"),
+    workArrangement: oneOf(WORK_ARRANGEMENT, "work arrangement"),
+    workCategory: oneOf(WORK_CATEGORY, "work category"),
+    industry: z.enum(INDUSTRIES, "Choose a valid industry"),
+    city: required("City", 80),
+    area: optional(120),
+    pincode: z
+      .string()
+      .trim()
+      .regex(/^(\d{6})?$/, "PIN code must be 6 digits")
+      .optional()
+      .transform((value) => value || null),
+    salaryMin: optionalAmount,
+    salaryMax: optionalAmount,
+    salaryPeriod: oneOf(SALARY_PERIOD, "salary period"),
+    salaryPublic: checkbox,
+    experienceMin: int("Experience", 0, 50),
+    education: oneOf(EDUCATION, "education level"),
+    skills: list,
+    shift: z
+      .enum(keys(SHIFT))
+      .or(z.literal(""))
+      .optional()
+      .transform((value) => value || null),
+    benefits: list,
+    vacancies: int("Vacancies", 1, 10_000),
+    resumeRequired: checkbox,
+    questions,
+    status: oneOf(JOB_STATUS, "status"),
+    deadline,
+  })
+  .refine(
+    (job) => job.salaryMin == null || job.salaryMax == null || job.salaryMin <= job.salaryMax,
+    "Minimum salary cannot be more than maximum salary",
+  );
+
+export const companyInput = z.object({
+  name: required("Company name", 120),
+  type: oneOf(COMPANY_TYPE, "employer type"),
+  city: required("City", 80),
+  about: optional(2000),
+  website: optionalLink,
+});
+
+export const profileInput = z.object({
+  title: required("Profile title", 80),
+  summary: optional(1000),
+  phone: z
+    .string("Phone number is required")
+    .transform((value) => value.replace(/[\s-]/g, ""))
+    .refine((value) => /^(\+91)?[6-9]\d{9}$/.test(value), "Enter a valid 10-digit mobile number"),
+  city: required("City", 80),
+  experienceYears: int("Experience", 0, 60),
+  education: oneOf(EDUCATION, "education level"),
+  skills: list,
+  languages: list,
+  resumeUrl: optionalLink,
+});
+
+export const isUuid = (value: unknown): value is string => z.uuid().safeParse(value).success;
+
+/** Validate a submitted form. Reports the first problem in words a person can act on. */
+export function parseForm<T>(
+  schema: z.ZodType<T>,
+  formData: FormData,
+): { ok: true; data: T } | { ok: false; error: string } {
+  const result = schema.safeParse(Object.fromEntries(formData));
+  if (result.success) return { ok: true, data: result.data };
+  return { ok: false, error: result.error.issues[0]?.message ?? "Please check the form and try again." };
+}

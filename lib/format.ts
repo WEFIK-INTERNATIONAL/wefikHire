@@ -1,0 +1,61 @@
+import type { SALARY_PERIOD } from "./taxonomy";
+
+export const SITE_NAME = "wefikHire";
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+
+/** URL-safe ASCII slug. Returns "" for titles with no Latin characters; callers supply a fallback. */
+export const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+
+const inr = new Intl.NumberFormat("en-IN");
+
+export function formatSalary(job: {
+  salaryMin: number | null;
+  salaryMax: number | null;
+  salaryPeriod: keyof typeof SALARY_PERIOD;
+  salaryPublic: boolean;
+}) {
+  const { salaryMin: min, salaryMax: max } = job;
+  if (!job.salaryPublic || (min == null && max == null)) return null;
+  const range =
+    min != null && max != null && min !== max
+      ? `₹${inr.format(min)} – ₹${inr.format(max)}`
+      : `₹${inr.format((min ?? max)!)}`;
+  return `${range} / ${job.salaryPeriod}`;
+}
+
+export const formatDate = (date: Date) =>
+  date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  });
+
+export const formatExperience = (years: number) =>
+  years === 0 ? "Fresher" : `${years} ${years === 1 ? "year" : "years"} experience`;
+
+/** "a, b , a" ->["a", "b"], capped so one field cannot store an unbounded list. */
+export const splitList = (value: string) =>
+  [...new Set(value.split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
+
+/** Only same-site paths are valid redirect targets; anything else falls back. */
+export const safeNext = (next: unknown, fallback = "/") =>
+  typeof next === "string" && /^\/(?![/\\])/.test(next) ? next : fallback;
+
+/** A query parameter can repeat; take the first non-empty value. */
+export const firstParam = (value: string | string[] | undefined) =>
+  (Array.isArray(value) ? value[0] : value) || undefined;
+
+export const isHttpUrl =(value: string) => {
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};

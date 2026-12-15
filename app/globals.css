@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* Semantic colours. Components use these names only, so dark mode needs no per-component work. */
+:root {
+  color-scheme: light dark;
+  --background: #f8f7f3;
+  --foreground: #15181c;
+  --card: #ffffff;
+  --muted: #5b6470;
+  --border: #e2dfd6;
+  --brand: #0b6b5d;
+  --brand-fg: #ffffff;
+  --brand-soft: #e2f2ee;
+  --danger: #b3261e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0e1113;
+    --foreground: #eceef0;
+    --card: #171b1e;
+    --muted: #9ba4ae;
+    --border: #2b3136;
+    --brand: #3dd6bd;
+    --brand-fg: #04211c;
+    --brand-soft: #12302b;
+    --danger: #ff8a80;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-brand: var(--brand);
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans);
+}
