@@ -10,7 +10,13 @@ export const PAGE_SIZE = 20;
  * Published and not past its deadline. The single definition of "open" shared by
  * listings, the sitemap, the public API, structured data and the apply action.
  */
-export const isLive = sql<boolean>`(${job.status} = 'published' and (${job.expiresAt} is null or ${job.expiresAt} > now()))`;
+export const isLive = sql<boolean>`(${job.status} = 'published' and ${job.suspendedAt} is null and (${job.expiresAt} is null or ${job.expiresAt} > now()))`;
+
+/** "New Delhi" -> "new-delhi", computed in SQL so it matches lib/format.ts slugify for city names. */
+const citySlug = sql<string>`trim(both '-' from lower(regexp_replace(${job.city}, '[^a-zA-Z0-9]+', '-', 'g')))`;
+
+/** A city needs this many open jobs before it gets its own indexable page. */
+export const MIN_JOBS_FOR_CITY_PAGE = 3;
 
 const listing = {
   id: job.id,
@@ -37,6 +43,8 @@ export type JobListing = Awaited<ReturnType<typeof searchJobs>>["jobs"][number];
 export type JobFilters = {
   q?: string;
   city?: string;
+  /** URL form of a city, used by the /jobs/in/[city] landing pages. */
+  citySlug?: string;
   type?: string;
   arrangement?: string;
   category?: string;
@@ -80,6 +88,7 @@ export async function searchJobs(filters: JobFilters = {}) {
             )
           : undefined,
         city ? sql`lower(${job.city}) = lower(${city})` : undefined,
+        filters.citySlug ? sql`${citySlug} = ${filters.citySlug.slice(0, 80)}` : undefined,
         type && eq(job.employmentType, type),
         arrangement && eq(job.workArrangement, arrangement),
         category && eq(job.workCategory, category),
@@ -106,7 +115,24 @@ export async function getJobBySlug(slug: string) {
     .innerJoin(company, eq(company.id, job.companyId))
     .where(eq(job.slug, slug))
     .limit(1);
+  // Tagged by company too, so a change to the company (such as becoming verified) refreshes its job pages.
+  if (row) cacheTag(`company:${row.company.slug}`);
   return row && row.job.status !== "draft" ? row : null;
+}
+
+/** Cities with open jobs, busiest first. Powers the city links and decides which cities get a page. */
+export async function getCities() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("jobs");
+
+  return db
+    .select({ name: sql<string>`min(${job.city})`, slug: citySlug, jobs: sql<number>`count(*)::int` })
+    .from(job)
+    .where(isLive)
+    .groupBy(citySlug)
+    .orderBy(desc(sql`count(*)`))
+    .limit(200);
 }
 
 export async function getCompanyBySlug(slug: string) {
@@ -135,5 +161,7 @@ export async function getSitemapEntries() {
     .from(company)
     .innerJoin(job, eq(job.companyId, company.id))
     .where(isLive);
-  return { jobs, companies };
+  // Only cities with enough jobs to be useful are offered to search engines.
+  const cities = (await getCities()).filter((city) => city.jobs >= MIN_JOBS_FOR_CITY_PAGE);
+  return { jobs, companies, cities };
 }

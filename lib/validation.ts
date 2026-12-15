@@ -6,6 +6,8 @@ import {
   EMPLOYMENT_TYPE,
   INDUSTRIES,
   JOB_STATUS,
+  MEMBER_ROLE,
+  REPORT_REASON,
   SALARY_PERIOD,
   SHIFT,
   WORK_ARRANGEMENT,
@@ -158,6 +160,39 @@ export const profileInput = z.object({
   languages: list,
   resumeUrl: optionalLink,
 });
+
+const indianMobile = z
+  .string("Phone number is required")
+  .transform((value) => value.replace(/[\s-]/g, ""))
+  .refine((value) => /^(\+91)?[6-9]\d{9}$/.test(value), "Enter a valid 10-digit mobile number");
+
+/** What an employer sends when asking to be verified. Only the phone number is compulsory. */
+export const verificationInput = z.object({
+  contactPhone: indianMobile,
+  gstin: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^(\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z])?$/, "GSTIN must be 15 characters, like 19ABCDE1234F1Z5")
+    .optional()
+    .transform((value) => value || null),
+  registrationNumber: optional(60),
+  proofUrl: optionalLink,
+  note: optional(1000),
+});
+
+export const reportInput = z.object({
+  reason: oneOf(REPORT_REASON, "reason"),
+  details: optional(1000),
+});
+
+export const memberInput = z.object({
+  email: z.email("Enter a valid email address").transform((value) => value.toLowerCase()),
+  // Ownership is not handed out from the team page.
+  role: z.enum(keys(MEMBER_ROLE), "Choose a valid role").exclude(["owner"]),
+});
+
+export const noteInput = z.object({ body: required("Note", 2000) });
 
 export const isUuid = (value: unknown): value is string => z.uuid().safeParse(value).success;
 

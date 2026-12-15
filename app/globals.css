@@ -1,42 +1,107 @@
 @import "tailwindcss";
 
-/* Semantic colours. Components use these names only, so dark mode needs no per-component work. */
+/*
+ * Design tokens. DESIGN.md explains the role of each one.
+ * Components use these names only, never raw colour values, so both themes stay in step.
+ * Light is the default for everyone; dark is opt-in through the header toggle.
+ */
 :root {
-  color-scheme: light dark;
-  --background: #f8f7f3;
-  --foreground: #15181c;
-  --card: #ffffff;
-  --muted: #5b6470;
-  --border: #e2dfd6;
-  --brand: #0b6b5d;
-  --brand-fg: #ffffff;
-  --brand-soft: #e2f2ee;
+  color-scheme: light;
+  --background: #f6f8f1; /* paper: page background */
+  --card: #ffffff; /* raised surfaces: cards, inputs */
+  --subtle: #edf1e4; /* quiet fills: chips, hover, section bands */
+  --foreground: #1c1c1c; /* ink: body text and headings */
+  --muted: #586054; /* secondary text */
+  --border: #dde3d3;
+  --brand: #3f5c10; /* actions and links */
+  --brand-hover: #2c410a;
+  --brand-fg: #ffffff; /* text on brand */
+  --brand-soft: #e7f2cf; /* tinted fills behind brand-coloured text */
+  --lime: #a3e635; /* accent: only on dark surfaces and as decoration */
+  --deep: #121f04; /* dark surface: footer, feature bands */
+  --deep-fg: #eef4de; /* text on deep */
   --danger: #b3261e;
+  --warn: #7a4d00;
+  --warn-soft: #fbefc9;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e1113;
-    --foreground: #eceef0;
-    --card: #171b1e;
-    --muted: #9ba4ae;
-    --border: #2b3136;
-    --brand: #3dd6bd;
-    --brand-fg: #04211c;
-    --brand-soft: #12302b;
-    --danger: #ff8a80;
-  }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0c0f09;
+  --card: #151a10;
+  --subtle: #1c2315;
+  --foreground: #f1f4ec;
+  --muted: #a7b09e;
+  --border: #2a3222;
+  --brand: #a3e635;
+  --brand-hover: #bef264;
+  --brand-fg: #0f1a05;
+  --brand-soft: #1e2e08;
+  --deep: #070a04;
+  --danger: #ff8a80;
+  --warn: #f2c14e;
+  --warn-soft: #33270a;
 }
 
 @theme inline {
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-subtle: var(--subtle);
+  --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
+  --color-lime: var(--lime);
+  --color-deep: var(--deep);
+  --color-deep-fg: var(--deep-fg);
   --color-danger: var(--danger);
-  --font-sans: var(--font-geist-sans);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-host), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  /* Shadows are tinted with the brand's dark green instead of grey. */
+  --shadow-card: 0 1px 2px rgb(28 40 8 / 0.04), 0 10px 30px -18px rgb(28 40 8 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(28 40 8 / 0.05), 0 22px 44px -22px rgb(28 40 8 / 0.3);
+
+  --ease-soft: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  html {
+    /* Native smooth scrolling for in-page links such as "Apply now". */
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-host), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: var(--lime);
+    color: #0f1a05;
+  }
+
+  /* People who ask for less motion get none: no smooth scroll, no transitions. */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
 }

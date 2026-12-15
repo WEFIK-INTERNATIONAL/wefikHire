@@ -1,14 +1,16 @@
 "use server";
 
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { application, candidateProfile, job } from "@/db/schema";
+import { application, candidateProfile, job, jobReport, notification, savedJob } from "@/db/schema";
 import { db } from "@/lib/db";
 import { safeNext } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
+import { notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { requireUser } from "@/lib/session";
-import { type FormState, isUuid, parseForm, profileInput } from "@/lib/validation";
+import { REPORT_REASON } from "@/lib/taxonomy";
+import { type FormState, isUuid, parseForm, profileInput, reportInput } from "@/lib/validation";
 
 const MAX_PROFILES = 10;
 const MAX_ANSWER_LENGTH = 1000;
@@ -59,6 +61,7 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
   const [target] = await db
     .select({
       companyId: job.companyId,
+      title: job.title,
       questions: job.questions,
       resumeRequired: job.resumeRequired,
       isLive,
@@ -114,8 +117,67 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
     .returning({ id: application.id });
   if (!created[0]) return { error: "You have already applied to this job." };
 
+  await notifyCompany(
+    target.companyId,
+    {
+      title: `New applicant for ${target.title}`,
+      body: `${user.name} applied as ${profile.title}.`,
+      href: `/employer/jobs/${jobId}`,
+    },
+    user.id, // someone on the hiring team applying to their own company's job needs no alert
+  );
   refresh();
   return null;
+}
+
+/** Flag a job as suspicious. Each person can report a job once; a platform admin reviews it. */
+export async function reportJob(jobId: string, _: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser("/jobs");
+  if (!isUuid(jobId)) return { error: "Job not found." };
+  const parsed = parseForm(reportInput, formData);
+  if (!parsed.ok) return { error: parsed.error };
+
+  const [target] = await db.select({ slug: job.slug, title: job.title }).from(job).where(eq(job.id, jobId)).limit(1);
+  if (!target) return { error: "Job not found." };
+
+  const created = await db
+    .insert(jobReport)
+    .values({ jobId, reporterId: user.id, ...parsed.data })
+    .onConflictDoNothing()
+    .returning({ id: jobReport.id });
+  if (created[0]) {
+    await notifyAdmins({
+      title: `Job reported: ${target.title}`,
+      body: REPORT_REASON[parsed.data.reason],
+      href: "/admin",
+    });
+  }
+  redirect(`/jobs/${target.slug}/report?sent=1`);
+}
+
+/** Save a job for later, or remove it if it is already saved. */
+export async function toggleSavedJob(jobId: string) {
+  const user = await requireUser("/jobs");
+  if (!isUuid(jobId)) return;
+
+  const removed = await db
+    .delete(savedJob)
+    .where(and(eq(savedJob.userId, user.id), eq(savedJob.jobId, jobId)))
+    .returning({ jobId: savedJob.jobId });
+  if (!removed[0]) {
+    const [exists] = await db.select({ id: job.id }).from(job).where(eq(job.id, jobId)).limit(1);
+    if (exists) await db.insert(savedJob).values({ userId: user.id, jobId }).onConflictDoNothing();
+  }
+  refresh();
+}
+
+export async function markNotificationsRead() {
+  const user = await requireUser("/notifications");
+  await db
+    .update(notification)
+    .set({ readAt: new Date() })
+    .where(and(eq(notification.userId, user.id), isNull(notification.readAt)));
+  refresh();
 }
 
 export async function withdrawApplication(applicationId: string) {

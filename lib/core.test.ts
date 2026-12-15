@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatSalary, safeNext, slugify, splitList } from "./format";
 import { jobPostingJsonLd, jsonLdScript } from "./jsonld";
-import { jobInput, parseForm, profileInput } from "./validation";
+import { jobInput, memberInput, parseForm, profileInput, reportInput, verificationInput } from "./validation";
 
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
@@ -118,4 +118,26 @@ test("JobPosting structured data disappears with the vacancy and hides private p
   assert.equal(jobPostingJsonLd({ ...source, isLive: false }, "https://example.test"), null);
   const hidden = jobPostingJsonLd({ ...source, job: { ...source.job, salaryPublic: false } }, "https://example.test");
   assert.equal(hidden && "baseSalary" in hidden, false);
+});
+
+test("verificationInput needs only a phone, and tidies a GSTIN", () => {
+  const minimal = parseForm(verificationInput, form({ contactPhone: "+91 98765-43210" }));
+  assert.ok(minimal.ok && minimal.data.contactPhone === "+919876543210" && minimal.data.gstin === null);
+
+  const withGstin = parseForm(verificationInput, form({ contactPhone: "9876543210", gstin: "19abcde1234f1z5" }));
+  assert.ok(withGstin.ok && withGstin.data.gstin === "19ABCDE1234F1Z5");
+
+  const bad = parseForm(verificationInput, form({ contactPhone: "9876543210", gstin: "not-a-gstin" }));
+  assert.ok(!bad.ok && /GSTIN/.test(bad.error));
+  assert.equal(parseForm(verificationInput, form({ contactPhone: "9876543210", proofUrl: "javascript:alert(1)" })).ok, false);
+});
+
+test("team and report forms reject values outside their lists", () => {
+  const member = parseForm(memberInput, form({ email: "Person@Example.com", role: "recruiter" }));
+  assert.ok(member.ok && member.data.email === "person@example.com");
+  // Ownership cannot be handed out from the team page.
+  assert.equal(parseForm(memberInput, form({ email: "person@example.com", role: "owner" })).ok, false);
+
+  assert.ok(parseForm(reportInput, form({ reason: "asks_for_money" })).ok);
+  assert.equal(parseForm(reportInput, form({ reason: "spam" })).ok, false);
 });

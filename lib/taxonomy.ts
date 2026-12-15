@@ -104,6 +104,29 @@ export const SHIFT = {
   flexible: "Flexible hours",
 } as const;
 
+export const REPORT_REASON = {
+  asks_for_money: "Asks for money or a fee",
+  fake_job: "Fake job or fake company",
+  misleading: "Misleading pay or description",
+  offensive: "Offensive or discriminatory",
+  other: "Something else",
+} as const;
+
+export const REPORT_STATUS = {
+  open: "Open",
+  dismissed: "Dismissed",
+  actioned: "Job removed",
+} as const;
+
+export const REVIEW_STATUS = {
+  pending: "Waiting for review",
+  approved: "Approved",
+  rejected: "Not approved",
+} as const;
+
+// Roles that may add, change and remove team members.
+export const TEAM_ADMIN_ROLES: readonly (keyof typeof MEMBER_ROLE)[] = ["owner"];
+
 // Stored as text, not a database enum: the occupation taxonomy is expected to grow.
 export const INDUSTRIES = [
   "Retail",

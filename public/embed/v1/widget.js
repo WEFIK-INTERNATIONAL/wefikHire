@@ -8,37 +8,37 @@
  *   data-theme="light" | "dark" | "auto"   (default "light". The widget cannot see your page's
  *                                           background: use "dark" on a dark site, and "auto" only
  *                                           if your site itself switches with the visitor's device)
- *   data-accent="#0b6b5d"                  (any CSS colour, for buttons and links)
+ *   data-accent="#3f5c10"                  (any CSS colour, for buttons and links)
  */
 (() => {
   // The script's own address tells the widget which wefikHire site to ask for jobs.
   const site = new URL(document.currentScript.src).origin;
 
-  const DARK = "color-scheme:dark;--bg:#171b1e;--fg:#eceef0;--muted:#9ba4ae;--border:#2b3136;--accent:#3dd6bd;--accent-fg:#04211c;";
+  const DARK = "color-scheme:dark;--bg:#151a10;--fg:#f1f4ec;--muted:#a7b09e;--border:#2a3222;--accent:#a3e635;--accent-fg:#0f1a05;";
   // Everything lives in a shadow root, so the host page's CSS and this CSS cannot affect each other.
   const STYLES = `
     :host { all: initial; display: block; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
       color: var(--fg); color-scheme: light;
-      --bg:#ffffff;--fg:#15181c;--muted:#5b6470;--border:#e2dfd6;--accent:#0b6b5d;--accent-fg:#ffffff; }
+      --bg:#ffffff;--fg:#1c1c1c;--muted:#586054;--border:#dde3d3;--accent:#3f5c10;--accent-fg:#ffffff; }
     :host([data-theme="dark"]) { ${DARK} }
     @media (prefers-color-scheme: dark) { :host([data-theme="auto"]) { ${DARK} } }
     * { box-sizing: border-box; }
     form { display: flex; gap: 8px; margin: 0 0 12px; }
-    input, button { font: inherit; min-height: 44px; border-radius: 8px; }
+    input, button { font: inherit; min-height: 44px; border-radius: 12px; }
     input { flex: 1; min-width: 0; padding: 0 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--border); }
-    button, .apply { padding: 0 16px; font-weight: 600; color: var(--accent-fg); background: var(--accent); border: 0; cursor: pointer; }
+    button, .apply { padding: 0 20px; border-radius: 999px; font-weight: 600; color: var(--accent-fg); background: var(--accent); border: 0; cursor: pointer; }
     .more { display: block; margin: 12px auto 0; }
     .status { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
     ul.grid { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
-    li { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
+    li { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 16px; }
     h3 { margin: 0; font-size: 18px; line-height: 1.3; }
     h3 a { color: inherit; text-decoration: none; }
     h3 a:hover { text-decoration: underline; }
     p { margin: 0; }
     .meta { color: var(--muted); font-size: 14px; }
     .pay { font-weight: 600; }
-    .apply { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin-top: 8px; border-radius: 8px; text-decoration: none; }
+    .apply { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin-top: 8px; border-radius: 999px; text-decoration: none; }
     .credit { margin-top: 12px; color: var(--muted); font-size: 13px; }
     .credit a { color: var(--accent); }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

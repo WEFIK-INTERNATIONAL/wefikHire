@@ -1,6 +1,13 @@
 import type { SALARY_PERIOD } from "./taxonomy";
 
 export const SITE_NAME = "wefikHire";
+
+/**
+ * Browser storage key for the chosen theme. It lives here, not in the toggle component, because the
+ * server layout needs the real text: a value exported from a "use client" file arrives on the server
+ * as a placeholder function.
+ */
+export const THEME_KEY = "theme";
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
 /** URL-safe ASCII slug. Returns "" for titles with no Latin characters; callers supply a fallback. */

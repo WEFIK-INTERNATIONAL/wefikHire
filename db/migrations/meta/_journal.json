@@ -8,6 +8,13 @@
       "when": 1797333438186,
       "tag": "0000_mighty_jackpot",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797336978501,
+      "tag": "0001_happy_gwen_stacy",
+      "breakpoints": true
     }
   ]
 }

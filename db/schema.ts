@@ -19,6 +19,9 @@ import {
   EMPLOYMENT_TYPE,
   JOB_STATUS,
   MEMBER_ROLE,
+  REPORT_REASON,
+  REPORT_STATUS,
+  REVIEW_STATUS,
   SALARY_PERIOD,
   STAGE,
   VERIFICATION,
@@ -38,6 +41,9 @@ export const companyType = pgEnum("company_type", keys(COMPANY_TYPE));
 export const verificationLevel = pgEnum("verification_level", keys(VERIFICATION));
 export const memberRole = pgEnum("member_role", keys(MEMBER_ROLE));
 export const applicationStage = pgEnum("application_stage", keys(STAGE));
+export const reportReason = pgEnum("report_reason", keys(REPORT_REASON));
+export const reportStatus = pgEnum("report_status", keys(REPORT_STATUS));
+export const reviewStatus = pgEnum("review_status", keys(REVIEW_STATUS));
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at("created_at").notNull().defaultNow();
@@ -124,6 +130,9 @@ export const job = pgTable(
     publishedAt: at("published_at"),
     // Application deadline. A published job past this moment is treated as expired everywhere.
     expiresAt: at("expires_at"),
+    // Set by a platform admin to take a job down. Overrides the employer's own status.
+    suspendedAt: at("suspended_at"),
+    suspendedReason: text("suspended_reason"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -203,4 +212,109 @@ export const application = pgTable(
     index("application_company_idx").on(t.companyId),
     index("application_user_idx").on(t.userId),
   ],
+);
+
+/** Staff of the platform itself. Granted from the command line: `pnpm admin:grant <email>`. */
+export const platformAdmin = pgTable("platform_admin", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+});
+
+/** An employer's request to be verified, reviewed by a platform admin. */
+export const verificationRequest = pgTable(
+  "verification_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    submittedBy: text("submitted_by").references(() => user.id, { onDelete: "set null" }),
+    contactPhone: text("contact_phone").notNull(),
+    gstin: text("gstin"),
+    registrationNumber: text("registration_number"),
+    proofUrl: text("proof_url"),
+    note: text("note"),
+    status: reviewStatus("status").notNull().default("pending"),
+    reviewNote: text("review_note"),
+    reviewedBy: text("reviewed_by").references(() => user.id, { onDelete: "set null" }),
+    reviewedAt: at("reviewed_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("verification_request_company_idx").on(t.companyId), index("verification_request_status_idx").on(t.status)],
+);
+
+/** A signed-in person flagging a job as suspicious. One report per person per job. */
+export const jobReport = pgTable(
+  "job_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => job.id, { onDelete: "cascade" }),
+    reporterId: text("reporter_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    reason: reportReason("reason").notNull(),
+    details: text("details"),
+    status: reportStatus("status").notNull().default("open"),
+    resolvedBy: text("resolved_by").references(() => user.id, { onDelete: "set null" }),
+    resolvedAt: at("resolved_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("job_report_job_reporter_idx").on(t.jobId, t.reporterId), index("job_report_status_idx").on(t.status)],
+);
+
+/**
+ * A message for one user, shown in the in-app inbox.
+ * This table is also the outbox that email, SMS and Telegram delivery will read from later.
+ */
+export const notification = pgTable(
+  "notification",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body"),
+    href: text("href").notNull(),
+    readAt: at("read_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** A recruiter's private note on an applicant. Never shown to the candidate. */
+export const applicationNote = pgTable(
+  "application_note",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => application.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
+    authorName: text("author_name").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("application_note_application_idx").on(t.applicationId)],
+);
+
+export const savedJob = pgTable(
+  "saved_job",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    jobId: uuid("job_id")
+      .notNull()
+      .references(() => job.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.jobId] })],
 );

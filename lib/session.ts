@@ -1,13 +1,17 @@
 import { eq } from "drizzle-orm";
+import { io } from "next/cache";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { company, companyMember } from "@/db/schema";
+import { company, companyMember, platformAdmin } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 
 /** The signed-in user, or null. Deduplicated within one request. */
 export const getUser = cache(async () => {
+  // Session checks compare expiry times against the clock, so they must run per request,
+  // never while a page shell is being prerendered.
+  await io();
   const session = await auth.api.getSession({ headers: await headers() });
   return session?.user ?? null;
 });
@@ -39,4 +43,22 @@ export async function requireWorkspace() {
   const workspace = await getWorkspace();
   if (!workspace) redirect("/employer"); // company onboarding lives there
   return workspace;
+}
+
+/** Whether the signed-in user is platform staff (a row in platform_admin). */
+export const isAdmin = cache(async () => {
+  const user = await getUser();
+  if (!user) return false;
+  const [row] = await db
+    .select({ userId: platformAdmin.userId })
+    .from(platformAdmin)
+    .where(eq(platformAdmin.userId, user.id))
+    .limit(1);
+  return Boolean(row);
+});
+
+export async function requireAdmin() {
+  const user = await requireUser("/admin");
+  if (!(await isAdmin())) notFound(); // to everyone else the admin area does not exist
+  return user;
 }

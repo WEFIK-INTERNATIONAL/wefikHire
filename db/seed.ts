@@ -1,5 +1,5 @@
-// Demo data for local development: one verified employer with open jobs, and one candidate.
-// Run with `pnpm db:seed`. Safe to re-run; it does nothing once the demo employer exists.
+// Demo data for local development: a verified employer with open jobs, a candidate and a platform admin.
+// Run with `pnpm db:seed`. Safe to re-run: each account and the demo company are created only if missing.
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { eq } from "drizzle-orm";
@@ -13,6 +13,7 @@ if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed dem
 const DEMO_PASSWORD = "demo-password-123";
 const EMPLOYER = { name: "Demo Employer", email: "employer@wefikhire.test", password: DEMO_PASSWORD };
 const CANDIDATE = { name: "Demo Candidate", email: "candidate@wefikhire.test", password: DEMO_PASSWORD };
+const ADMIN = { name: "Demo Admin", email: "admin@wefikhire.test", password: DEMO_PASSWORD };
 
 // Same auth setup as the app, without the Next.js cookie plugin a script cannot use.
 const auth = betterAuth({
@@ -130,12 +131,23 @@ const jobs: NewJob[] = [
   },
 ];
 
-async function main() {
-  const [seeded] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, EMPLOYER.email));
-  if (seeded) return console.log("Already seeded.");
+/** The id of the account with this email, creating the account if it does not exist yet. */
+async function ensureUser(body: typeof EMPLOYER) {
+  const [existing] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, body.email));
+  return existing?.id ?? (await auth.api.signUpEmail({ body })).user.id;
+}
 
-  const employer = await auth.api.signUpEmail({ body: EMPLOYER });
-  const candidate = await auth.api.signUpEmail({ body: CANDIDATE });
+async function main() {
+  const employerId = await ensureUser(EMPLOYER);
+  const candidateId = await ensureUser(CANDIDATE);
+  const adminId = await ensureUser(ADMIN);
+  await db.insert(schema.platformAdmin).values({ userId: adminId }).onConflictDoNothing();
+
+  const [seeded] = await db
+    .select({ id: schema.company.id })
+    .from(schema.company)
+    .where(eq(schema.company.slug, "wefik-demo-stores"));
+  if (seeded) return console.log("Demo accounts checked. Demo company and jobs are already in place.");
 
   const [company] = await db
     .insert(schema.company)
@@ -148,7 +160,7 @@ async function main() {
       verification: "verified",
     })
     .returning();
-  await db.insert(schema.companyMember).values({ companyId: company.id, userId: employer.user.id, role: "owner" });
+  await db.insert(schema.companyMember).values({ companyId: company.id, userId: employerId, role: "owner" });
 
   await db.insert(schema.job).values(
     jobs.map((job, index) => ({
@@ -163,7 +175,7 @@ async function main() {
 
   await db.insert(schema.candidateProfile).values([
     {
-      userId: candidate.user.id,
+      userId: candidateId,
       title: "Retail Sales Associate",
       phone: "9876543210",
       city: "Kolkata",
@@ -173,7 +185,7 @@ async function main() {
       languages: ["Bengali", "Hindi", "English"],
     },
     {
-      userId: candidate.user.id,
+      userId: candidateId,
       title: "Delivery Partner",
       phone: "9876543210",
       city: "Kolkata",
@@ -183,7 +195,7 @@ async function main() {
     },
   ]);
 
-  console.log(`Seeded ${jobs.length} jobs, 1 company and 2 demo accounts (see db/seed.ts).`);
+  console.log(`Seeded ${jobs.length} jobs, 1 company and 3 demo accounts (see db/seed.ts).`);
 }
 
 main()

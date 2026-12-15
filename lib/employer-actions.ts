@@ -4,13 +4,31 @@ import { and, count, eq, ne, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { application, company, companyMember, job } from "@/db/schema";
+import {
+  application,
+  applicationNote,
+  company,
+  companyMember,
+  job,
+  user as userTable,
+  verificationRequest,
+} from "@/db/schema";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
+import { notify, notifyAdmins } from "@/lib/notifications";
 import { getWorkspace, requireUser, requireWorkspace } from "@/lib/session";
-import { STAGE, WRITE_ROLES, keys } from "@/lib/taxonomy";
-import { type FormState, companyInput, isUuid, jobInput, parseForm } from "@/lib/validation";
+import { MEMBER_ROLE, STAGE, TEAM_ADMIN_ROLES, WRITE_ROLES, keys } from "@/lib/taxonomy";
+import {
+  type FormState,
+  companyInput,
+  isUuid,
+  jobInput,
+  memberInput,
+  noteInput,
+  parseForm,
+  verificationInput,
+} from "@/lib/validation";
 
 // Unverified employers may keep only a few jobs open: cheap posting must not mean free spam.
 const UNVERIFIED_OPEN_JOBS = 3;
@@ -107,7 +125,7 @@ export async function moveApplication(applicationId: string, formData: FormData)
   const stage = z.enum(keys(STAGE)).exclude(["withdrawn"]).safeParse(formData.get("stage"));
   if (!isUuid(applicationId) || !stage.success) return;
 
-  await db
+  const [moved] = await db
     .update(application)
     .set({ stage: stage.data })
     .where(
@@ -115,7 +133,154 @@ export async function moveApplication(applicationId: string, formData: FormData)
         eq(application.id, applicationId),
         eq(application.companyId, employer.id),
         ne(application.stage, "withdrawn"),
+        ne(application.stage, stage.data), // moving to the same stage is not news
       ),
+    )
+    .returning({ userId: application.userId, jobId: application.jobId });
+
+  if (moved) {
+    const [posting] = await db.select({ title: job.title }).from(job).where(eq(job.id, moved.jobId)).limit(1);
+    const title = posting?.title ?? "a job";
+    await notify(
+      [moved.userId],
+      stage.data === "rejected"
+        ? { title: `Update on your application for ${title}`, body: "The employer has decided not to move forward this time.", href: "/candidate" }
+        : { title: `Your application for ${title} is now: ${STAGE[stage.data]}`, href: "/candidate" },
     );
+  }
+  refresh();
+}
+
+/** Ask the platform to verify this company. One request can be open at a time. */
+export async function requestVerification(_: FormState, formData: FormData): Promise<FormState> {
+  const { company: employer, user } = await requireWriter();
+  if (employer.verification !== "unverified") return { error: "Your company is already verified." };
+
+  const parsed = parseForm(verificationInput, formData);
+  if (!parsed.ok) return { error: parsed.error };
+
+  const [pending] = await db
+    .select({ id: verificationRequest.id })
+    .from(verificationRequest)
+    .where(and(eq(verificationRequest.companyId, employer.id), eq(verificationRequest.status, "pending")))
+    .limit(1);
+  if (pending) return { error: "A request is already waiting for review." };
+
+  await db.insert(verificationRequest).values({ ...parsed.data, companyId: employer.id, submittedBy: user.id });
+  await notifyAdmins({ title: `Verification request from ${employer.name}`, href: "/admin" });
+  redirect("/employer/verification");
+}
+
+/** Add a private note to an applicant. Everyone on the team except viewers can write notes. */
+export async function addNote(applicationId: string, formData: FormData) {
+  const { company: employer, user, role } = await requireWorkspace();
+  if (role === "viewer" || !isUuid(applicationId)) return;
+  const parsed = parseForm(noteInput, formData);
+  if (!parsed.ok) return;
+
+  const [target] = await db
+    .select({ id: application.id })
+    .from(application)
+    .where(and(eq(application.id, applicationId), eq(application.companyId, employer.id)))
+    .limit(1);
+  if (!target) return;
+
+  await db.insert(applicationNote).values({
+    applicationId,
+    companyId: employer.id,
+    authorId: user.id,
+    authorName: user.name,
+    body: parsed.data.body,
+  });
+  refresh();
+}
+
+/** Copy a job into a new draft, so a repeat vacancy takes seconds to post. */
+export async function duplicateJob(jobId: string) {
+  const { company: employer } = await requireWriter();
+  if (!isUuid(jobId)) return;
+  const [source] = await db
+    .select()
+    .from(job)
+    .where(and(eq(job.id, jobId), eq(job.companyId, employer.id)))
+    .limit(1);
+  if (!source) return;
+
+  const [created] = await db
+    .insert(job)
+    .values({
+      ...source,
+      id: undefined,
+      createdAt: undefined,
+      updatedAt: undefined,
+      slug: `${slugify(`${source.title} ${source.city}`) || "job"}-${suffix()}`,
+      title: `${source.title} (copy)`.slice(0, 120),
+      status: "draft",
+      publishedAt: null,
+      suspendedAt: null,
+      suspendedReason: null,
+    })
+    .returning({ id: job.id });
+  redirect(`/employer/jobs/${created.id}/edit`);
+}
+
+async function requireTeamAdmin() {
+  const workspace = await requireWorkspace();
+  if (!TEAM_ADMIN_ROLES.includes(workspace.role)) {
+    throw new Error("Only the company owner can manage the team.");
+  }
+  return workspace;
+}
+
+/** Add someone who already has an account to this company's hiring team. */
+export async function addMember(_: FormState, formData: FormData): Promise<FormState> {
+  const { company: employer } = await requireTeamAdmin();
+  const parsed = parseForm(memberInput, formData);
+  if (!parsed.ok) return { error: parsed.error };
+
+  const [person] = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, parsed.data.email))
+    .limit(1);
+  if (!person) {
+    return { error: "No account uses that email yet. Ask them to create a free wefikHire account first." };
+  }
+
+  const [membership] = await db
+    .select({ companyId: companyMember.companyId })
+    .from(companyMember)
+    .where(eq(companyMember.userId, person.id))
+    .limit(1);
+  if (membership) {
+    return {
+      error:
+        membership.companyId === employer.id
+          ? "That person is already on your team."
+          : "That person already hires for another company.",
+    };
+  }
+
+  await db.insert(companyMember).values({ companyId: employer.id, userId: person.id, role: parsed.data.role });
+  await notify([person.id], { title: `You were added to the hiring team at ${employer.name}`, href: "/employer" });
+  refresh();
+  return null;
+}
+
+// Owners are never changed or removed from the team page, which also keeps the last owner in place.
+const nonOwnerMember = (companyId: string, userId: string) =>
+  and(eq(companyMember.companyId, companyId), eq(companyMember.userId, userId), ne(companyMember.role, "owner"));
+
+export async function updateMemberRole(userId: string, formData: FormData) {
+  const { company: employer } = await requireTeamAdmin();
+  const role = z.enum(keys(MEMBER_ROLE)).exclude(["owner"]).safeParse(formData.get("role"));
+  if (!role.success) return;
+  await db.update(companyMember).set({ role: role.data }).where(nonOwnerMember(employer.id, userId));
+  refresh();
+}
+
+export async function removeMember(userId: string) {
+  const { company: employer } = await requireTeamAdmin();
+  await db.delete(companyMember).where(nonOwnerMember(employer.id, userId));
   refresh();
 }

@@ -4,9 +4,9 @@ export default function Loading() {
   return (
     <div role="status" className="animate-pulse space-y-4 motion-reduce:animate-none">
       <span className="sr-only">Loading…</span>
-      <div className="h-8 w-2/3 rounded-lg bg-foreground/8" />
-      <div className="h-4 w-1/2 rounded bg-foreground/8" />
-      <div className="h-40 rounded-xl bg-foreground/8" />
+      <div className="h-8 w-2/3 rounded-lg bg-subtle" />
+      <div className="h-4 w-1/2 rounded bg-subtle" />
+      <div className="h-40 rounded-xl bg-subtle" />
     </div>
   );
 }
