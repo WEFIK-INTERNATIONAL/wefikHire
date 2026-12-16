@@ -5,11 +5,10 @@ What changed, newest first. Add an entry in the same change that ships the work.
 ## Unreleased
 
 ### Changed
-- **W mark** — original brand identity for wefikHire: four bold pillars with two deep half-ellipse
-  scoops between them form a W letterform representing worker and employer ("Pillars & Scoops"
-  geometry). Three SVG variants (light `#121f04`, dark `#a3e635`, mono `#000000`) in
-  `public/brand/`. PNG sizes 32–512 px × 3 variants. Browser favicon (`app/icon.svg`) updated to
-  the W on a deep green rounded-square tile. Brand page at `/brand` updated.
+- **A logo of its own**: an H whose second half is an "i", so it says "Hi". It is in the header, footer, browser
+  icon, phone home-screen icon and share picture.
+- **Asset library** at `/asset-library`: the logo in five shapes and four colour versions, as SVG, PNG, JPG, WebP, PDF
+  and EPS, one ZIP with everything, the colours, and how to use them. It replaces the short-lived `/brand` page.
 
 ### Added
 

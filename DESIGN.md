@@ -20,20 +20,18 @@ resemblance and turns the volume down:
 Sources: the colours, radii, easing curve and pill shapes were read from wefik.in's own stylesheets on
 15 Dec 2026. No other sites were compared.
 
-## Logo mark
+## Logo
 
-The **Hi mark** (`public/brand/mark.svg`) is wefikHire's own identity — distinct from WEFIK. It is an
-asymmetric H where the right stem carries a floating dot, reading as "Hi", the first word of "Hire" and
-of every new connection. The tapered crossbar rises left-to-right like a wave.
+An H whose second half is an "i". It reads "Hi", the start of "Hire"; the i is a person, and the arm rising towards
+them is a welcome. People download it from `/asset-library`.
 
-| Variant | File | Use |
-| --- | --- | --- |
-| Light | `public/brand/mark.svg` | On `background`, `card`, or white |
-| Dark | `public/brand/mark-dark.svg` | On `deep` (#121f04) |
-| Mono | `public/brand/mark-mono.svg` | Single-colour print, embossing |
-
-PNGs at 32, 64, 128, 256 and 512 px are pre-generated in `public/brand/`. The brand asset library is
-at `/brand`.
+- **One source:** [lib/brand.ts](lib/brand.ts) holds the shapes, the colours of each version and the list of files. The
+  header, footer, share image, site icons and every download are drawn from it.
+- **To change the logo:** edit `SYMBOL` (or `LETTERS`) there, run `pnpm brand:build`, look at `/asset-library`, and
+  commit what changed. A test fails while the files and the drawing differ. Never edit files in `public/brand/` by hand.
+- **Versions:** full colour, for dark backgrounds, black, white. **Shapes:** main, stacked, symbol, name only, app icon.
+- The dot uses the `leaf` token: `#65a30d` on light, lime on dark. It is the logo's own colour, not for text or buttons.
+- The letters are outlines of Host Grotesk Bold, under the SIL Open Font License.
 
 ## Colour
 
@@ -152,16 +150,13 @@ Icons are the single line set above; emoji are never used as icons.
 its own copy of the light and dark colours and uses the visitor's system font. Keep its values in step
 with the table above.
 
-The site icon and social image ([app/icon.svg](app/icon.svg), [app/apple-icon.tsx](app/apple-icon.tsx),
-[app/opengraph-image.tsx](app/opengraph-image.tsx)) are images, not pages, so they cannot read the tokens
-either. They carry their own copies of `deep`, `lime` and `paper`. These and the widget are the only
-places where colour values are written out.
+The logo files, site icons and social image are images, not pages, so they cannot read the tokens either. Their
+colours are `COLORS` in [lib/brand.ts](lib/brand.ts). That file, the social image and the widget are the only places where
+colour values are written out.
 
 ## Decisions still open
 
-1. **Logo.** The header uses a "w" tile and a wordmark as a placeholder. Replace it with the real mark.
+1. **Logo.** The current one is complete and in use, and the owner expects to revise it. Have a trademark search done
+   before registering it: nobody has checked it against registered marks.
 2. **Brand font.** If WEFIK's PP Neue Montreal licence covers this product, swap it in for Host Grotesk in
    [app/layout.tsx](app/layout.tsx) with `next/font/local`. Nothing else needs to change.
-3. **Favicon and social image.** `app/icon.svg`, `app/apple-icon.tsx` and `app/opengraph-image.tsx` now
-   draw the placeholder "w" tile and wordmark in the brand colours. Replace all three when the real logo
-   exists.

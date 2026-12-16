@@ -17,6 +17,7 @@
   --brand-hover: #2c410a;
   --brand-fg: #ffffff; /* text on brand */
   --brand-soft: #e7f2cf; /* tinted fills behind brand-coloured text */
+  --leaf: #65a30d; /* the dot in the logo */
   --lime: #a3e635; /* accent: only on dark surfaces and as decoration */
   --deep: #121f04; /* dark surface: footer, feature bands */
   --deep-fg: #eef4de; /* text on deep */
@@ -38,6 +39,7 @@
   --brand-hover: #bef264;
   --brand-fg: #0f1a05;
   --brand-soft: #1e2e08;
+  --leaf: #a3e635;
   --deep: #070a04;
   --danger: #ff8a80;
   --warn: #f2c14e;
@@ -55,6 +57,7 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-fg: var(--brand-fg);
   --color-brand-soft: var(--brand-soft);
+  --color-leaf: var(--leaf);
   --color-lime: var(--lime);
   --color-deep: var(--deep);
   --color-deep-fg: var(--deep-fg);

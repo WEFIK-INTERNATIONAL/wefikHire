@@ -2,6 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notification } from "@/db/schema";
+import { NAME_WIDTH, logoParts } from "@/lib/brand";
 import { db } from "@/lib/db";
 import { SITE_NAME } from "@/lib/format";
 import { getUser, isAdmin } from "@/lib/session";
@@ -12,23 +13,25 @@ import { ThemeToggle } from "./theme-toggle";
 const navLink =
   "inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-muted transition duration-200 ease-soft hover:bg-subtle hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand";
 
-/** The wordmark. `onDark` is for the footer, where it sits on the deep green surface. */
+const [, , logoShapes] = logoParts("horizontal");
+const onPage = { body: "fill-foreground", dot: "fill-leaf", name: "fill-foreground", hire: "fill-brand", tile: "" };
+const onDeep = { body: "fill-deep-fg", dot: "fill-lime", name: "fill-deep-fg", hire: "fill-lime", tile: "" };
+
+/** The logo, in the colours of the current theme. `onDark` is for the footer, which is deep green in both themes. */
 export function Logo({ onDark = false }: { onDark?: boolean }) {
+  const paint = onDark ? onDeep : onPage;
   return (
     <Link
       href="/"
-      className="inline-flex items-center gap-2 rounded-lg font-display text-xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+      aria-label={`${SITE_NAME} home`}
+      className="inline-flex rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
     >
-      <span
-        aria-hidden="true"
-        className={`grid size-8 place-items-center rounded-[10px] text-base font-bold ${onDark ? "bg-lime text-[#0f1a05]" : "bg-deep text-lime"}`}
-      >
-        w
-      </span>
-      <span>
-        {SITE_NAME.slice(0, 5)}
-        <span className={onDark ? "text-lime" : "text-brand"}>{SITE_NAME.slice(5)}</span>
-      </span>
+      {/* Cropped to the drawing: the empty margin in the download files is not needed here. */}
+      <svg viewBox={`8 8 ${68 + NAME_WIDTH} 56`} aria-hidden="true" className="h-7 w-auto sm:h-8">
+        {logoShapes.map(({ d, role }) => (
+          <path key={d} d={d} className={paint[role]} />
+        ))}
+      </svg>
     </Link>
   );
 }

@@ -27,6 +27,7 @@ const columns = [
       { label: "How it works", href: "/about" },
       { label: "Help and safety", href: "/help" },
       { label: "Contact us", href: "/contact" },
+      { label: "Logos and colours", href: "/asset-library" },
       { label: "Privacy", href: "/privacy" },
       { label: "Terms", href: "/terms" },
     ],

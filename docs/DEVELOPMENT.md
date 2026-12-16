@@ -43,6 +43,7 @@ email. The seed can be run again safely and refuses to run in production.
 | `pnpm db:generate` | Write a migration from changes in `db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations |
 | `pnpm db:seed` | Insert demo data |
+| `pnpm brand:build` | Redraw every logo file and site icon from `lib/brand.ts` |
 | `pnpm admin:grant <email>` | Make an existing account a platform admin |
 
 Before you push: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.

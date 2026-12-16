@@ -1,10 +1,14 @@
 import { ImageResponse } from "next/og";
+import { drawLogo, logoSvg } from "@/lib/brand";
 import { SITE_NAME } from "@/lib/format";
 
 // The picture shown when a wefikHire link is shared in chat apps and on social sites.
 export const alt = `${SITE_NAME}: find work near you, hire without the hassle`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+const { width, height } = drawLogo("horizontal", "reversed");
+const logo = `data:image/svg+xml;base64,${Buffer.from(logoSvg("horizontal", "reversed")).toString("base64")}`;
 
 export default function OpenGraphImage() {
   return new ImageResponse(
@@ -21,26 +25,7 @@ export default function OpenGraphImage() {
           color: "#eef4de",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 20, fontSize: 44, fontWeight: 600 }}>
-          <div
-            style={{
-              width: 72,
-              height: 72,
-              borderRadius: 20,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "#a3e635",
-              color: "#0f1a05",
-              fontWeight: 700,
-            }}
-          >
-            w
-          </div>
-          <div style={{ display: "flex" }}>
-            wefik<span style={{ color: "#a3e635" }}>Hire</span>
-          </div>
-        </div>
+        <img src={logo} width={Math.round((width / height) * 110)} height={110} alt="" style={{ marginLeft: -10 }} />
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div style={{ fontSize: 84, fontWeight: 600, lineHeight: 1.05, letterSpacing: -2 }}>Find work near you.</div>
           <div style={{ fontSize: 84, fontWeight: 600, lineHeight: 1.05, letterSpacing: -2, color: "#a3e635" }}>

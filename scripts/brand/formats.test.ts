@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
+import { logoSvg } from "../../lib/brand";
 import { makeEps, makeIco, makePdf, makeZip, pathOps } from "./formats";
 
 const square = { d: "M 0 0 L 10 0 L 10 10 C 8 10 2 10 0 10 Z", fill: "#3f5c10" };
@@ -24,6 +25,13 @@ test("makePdf writes a file whose index points at every object", () => {
   offsets.forEach((offset, index) => assert.ok(pdf.slice(offset).startsWith(`${index + 1} 0 obj`)));
   const stream = /\/Length (\d+) >>\nstream\n([\s\S]*?)\nendstream/.exec(pdf)!;
   assert.equal(Number(stream[1]), stream[2].length);
+});
+
+test("strokes that overlap stay solid, as in a typeface", () => {
+  // Even-odd filling would cut a hole wherever two parts of one letter cross.
+  assert.match(makePdf([square], 10, 10).toString("latin1"), /\nf\n/);
+  assert.match(makeEps([square], 10, 10).toString("latin1"), /\nfill\n/);
+  assert.doesNotMatch(logoSvg("wordmark", "color"), /evenodd/);
 });
 
 test("makeEps states its size and fills each shape", () => {

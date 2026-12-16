@@ -143,7 +143,7 @@ domains) is built; each has a prepared hook point described below and in [DEPLOY
 | Analytics and the success metrics | Not started | See "How success is measured" in [PRODUCT.md](PRODUCT.md) |
 | Privacy workflows (export, delete account, retention) | Partly | Export and delete are on the account page. No retention rules. See [SECURITY.md](SECURITY.md) |
 | Terms, privacy policy, cookie notice | Partly | Written from what the code does. Needs a lawyer, then remove `LegalDraft` from both pages |
-| Real logo, favicon, social image | Partly | `app/icon.svg`, `app/apple-icon.tsx` and `app/opengraph-image.tsx` are drawn from the wordmark. A designed logo is still an open decision in [DESIGN.md](../DESIGN.md) |
+| Logo, icons, share picture, asset library | Done | `lib/brand.ts`, `app/(main)/asset-library/`. Not checked against registered trademarks; the owner plans to revise it |
 | Security headers | Partly | `next.config.ts` sets the no-sniff, referrer, framing and permissions headers. No Content-Security-Policy |
 | Accessibility audit | Not started | Built with labels, focus states and contrast in mind; not audited |
 

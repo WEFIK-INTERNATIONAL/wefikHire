@@ -60,6 +60,7 @@ const paths = {
       <path d="m8.200 10.800 7.600-4.500M8.200 13.200l7.600 4.500" />
     </>
   ),
+  download: <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />,
   bell: <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6 2 6H4s2-1 2-6ZM10 19a2 2 0 0 0 4 0" />,
   bookmark: <path d="M6 4h12v17l-6-4-6 4V4Z" />,
   flag: <path d="M5 21V4M5 4h11l-1.5 4L16 12H5" />,

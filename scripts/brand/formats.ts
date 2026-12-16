@@ -33,8 +33,8 @@ const rgb = (hex: string) => [1, 3, 5].map((at) => round(parseInt(hex.slice(at, 
 
 /** A one-page PDF exactly the size of the logo, with real shapes, so printers can scale it to any size. */
 export function makePdf(shapes: Shape[], width: number, height: number) {
-  // "f*" fills with the even-odd rule, the same one the SVG files use, so holes stay holes.
-  const drawing = shapes.map(({ d, fill }) => `${rgb(fill)} rg\n${pathOps(d, height).join("\n")}\nf*`).join("\n");
+  // "f" fills wherever the outline goes round, the usual rule for type, so overlapping strokes stay solid.
+  const drawing = shapes.map(({ d, fill }) => `${rgb(fill)} rg\n${pathOps(d, height).join("\n")}\nf`).join("\n");
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -60,7 +60,7 @@ const POSTSCRIPT = { m: "moveto", l: "lineto", c: "curveto", h: "closepath" } as
 export function makeEps(shapes: Shape[], width: number, height: number) {
   const drawing = shapes.map(({ d, fill }) => {
     const steps = pathOps(d, height).map((op) => op.replace(/[mlch]$/, (letter) => POSTSCRIPT[letter]));
-    return `${rgb(fill)} setrgbcolor\nnewpath\n${steps.join("\n")}\neofill`;
+    return `${rgb(fill)} setrgbcolor\nnewpath\n${steps.join("\n")}\nfill`;
   });
   return Buffer.from(
     `%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 ${Math.ceil(width)} ${Math.ceil(height)}\n%%HiResBoundingBox: 0 0 ${round(width)} ${round(height)}\n%%EndComments\n${drawing.join("\n")}\n%%EOF\n`,
