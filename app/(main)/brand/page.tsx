@@ -3,7 +3,7 @@ import { buttonQuiet, card, eyebrow } from "@/components/styles";
 
 export const metadata: Metadata = {
   title: "Brand Assets – wefikHire",
-  description: "Download the wefikHire logo mark in SVG and PNG formats for all backgrounds.",
+  description: "Download the wefikHire W mark in SVG and PNG formats for all backgrounds.",
 };
 
 /** Public brand asset library — no auth required. */
@@ -14,9 +14,9 @@ export default function BrandPage() {
         <p className={eyebrow}>Brand</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">wefikHire Brand Assets</h1>
         <p className="mt-3 max-w-xl text-base text-muted">
-          The Hi mark — two halves of one H, representing the worker and the employer who find each
-          other here. Two colours, one bold letterform. Free to use in editorial, integration badges
-          and partner placements. See usage notes below.
+          The W mark — four bold pillars with two deep scoops between them, standing for the two
+          parties who find each other here. One letterform, three colour variants. Free to use in
+          editorial, integration badges and partner placements. See usage notes below.
         </p>
       </div>
 
@@ -44,7 +44,7 @@ export default function BrandPage() {
         <h2 className={eyebrow}>SVG — vector, any size</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           <DownloadCard
-            label="Hi mark · light"
+            label="W mark · light"
             description="Deep green — use on light or white backgrounds"
             href="/brand/mark.svg"
             filename="wefikhire-mark.svg"
@@ -52,7 +52,7 @@ export default function BrandPage() {
             previewBg="bg-[#f6f8f1]"
           />
           <DownloadCard
-            label="Hi mark · dark"
+            label="W mark · dark"
             description="Lime — use on dark or deep green backgrounds"
             href="/brand/mark-dark.svg"
             filename="wefikhire-mark-dark.svg"
@@ -60,7 +60,7 @@ export default function BrandPage() {
             previewBg="bg-[#121f04]"
           />
           <DownloadCard
-            label="Hi mark · mono"
+            label="W mark · mono"
             description="Black — for single-colour print or embossing"
             href="/brand/mark-mono.svg"
             filename="wefikhire-mark-mono.svg"
