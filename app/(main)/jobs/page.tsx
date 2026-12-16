@@ -100,7 +100,6 @@ async function Content({ searchParams }: Props) {
       ["company", filters.company && "One company"],
     ] as [keyof JobFilters, string | undefined][]
   ).filter(([, label]) => label);
-  const moreInUse = inUse.some(([field]) => !["q", "city", "company"].includes(field));
   const alert = cleanAlert(filters);
 
   return (
@@ -123,8 +122,8 @@ async function Content({ searchParams }: Props) {
             Search
           </button>
         </div>
-        {/* Only the two most useful filters show first; the rest stay one tap away. */}
-        <details open={moreInUse}>
+        {/* Closed even when filters are in use: the chips below show them, and results stay near the top on phones. */}
+        <details>
           <summary className="min-h-11 cursor-pointer content-center font-medium text-brand">More filters</summary>
           <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Employment type">

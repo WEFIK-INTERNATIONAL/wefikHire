@@ -14,7 +14,7 @@ import {
 import { MAX_DEADLINE_DAYS, MAX_QUESTIONS } from "@/lib/validation";
 import { ActionForm } from "./action-form";
 import { QuestionBuilder } from "./question-builder";
-import { input } from "./styles";
+import { card, input } from "./styles";
 import { Field, Options } from "./ui";
 
 const DAY = 86_400_000;
@@ -24,11 +24,14 @@ const DEFAULT_DEADLINE_DAYS = 30;
 const dateInput = (date: Date) => date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = `section-${title.toLowerCase().replace(/\s+/g, "-")}`;
   return (
-    <fieldset className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-6">
-      <legend className="px-1 text-lg font-semibold">{title}</legend>
+    <div role="group" aria-labelledby={id} className={`${card} space-y-5 p-5 sm:p-7`}>
+      <h2 id={id} className="text-xl font-semibold">
+        {title}
+      </h2>
       {children}
-    </fieldset>
+    </div>
   );
 }
 

@@ -12,7 +12,7 @@ function Links({ items, pathname }: { items: Item[]; pathname?: string }) {
     .filter(({ href }) => pathname === href || pathname?.startsWith(`${href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0];
   return (
-    <ul className="flex gap-1">
+    <ul className="-ml-3 flex gap-1">
       {items.map((item) => (
         <li key={item.href}>
           <Link
@@ -35,7 +35,7 @@ function Current({ items }: { items: Item[] }) {
 /** The row of tabs at the top of the employer, candidate and admin areas. Scrolls sideways on phones. */
 export function SectionNav({ label, items }: { label: string; items: Item[] }) {
   return (
-    <nav aria-label={label} className="-mx-4 mb-8 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] sm:-mx-6 sm:px-6">
+    <nav aria-label={label} className="-mx-4 -mt-4 mb-8 overflow-x-auto border-b border-border px-4 [scrollbar-width:none] sm:mx-0 sm:-mt-6 sm:px-0">
       {/* The address is not known while a page shell is prerendered, so the plain links stand in. */}
       <Suspense fallback={<Links items={items} />}>
         <Current items={items} />

@@ -15,7 +15,7 @@ import { answerInvitation, createCompany } from "@/lib/employer-actions";
 import { formatDate } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { getWorkspace, needsEmailVerification, requireUser } from "@/lib/session";
-import { JOB_STATUS, MEMBER_ROLE } from "@/lib/taxonomy";
+import { JOB_STATUS, MEMBER_ROLE, WRITE_ROLES } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "Hire", robots: { index: false } };
 
@@ -40,7 +40,8 @@ async function Content() {
       </>
     );
   }
-  const { company } = workspace;
+  const { company, role } = workspace;
+  const canWrite = WRITE_ROLES.includes(role);
 
   const jobs = await db
     .select({
@@ -73,9 +74,11 @@ async function Content() {
         </p>
       )}
       <PageHeading title={company.name}>
-        <Link href="/employer/jobs/new" className={button}>
-          Post a job
-        </Link>
+        {canWrite && (
+          <Link href="/employer/jobs/new" className={button}>
+            Post a job
+          </Link>
+        )}
       </PageHeading>
 
       <p className="-mt-3 mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -88,14 +91,14 @@ async function Content() {
         </Link>
       </p>
 
-      <NextSteps
+      {canWrite && <NextSteps
         steps={[
           { done: Boolean(company.about), label: "Tell candidates about your company", href: "/employer/company" },
           { done: Boolean(company.logoKey), label: "Add your logo", href: "/employer/company" },
           { done: company.verification !== "unverified", label: "Get the Verified badge", href: "/employer/verification" },
           { done: jobs.length > 0, label: "Post your first job", href: "/employer/jobs/new" },
         ]}
-      />
+      />}
 
       {jobs.length === 0 ? (
         <EmptyState>You have not posted a job yet. Post one to start receiving applications.</EmptyState>

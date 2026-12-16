@@ -32,6 +32,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       data-theme="light"
+      // Links inside a page glide; moving to another page starts at the top at once.
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${host.variable} h-full antialiased`}
       suppressHydrationWarning
     >

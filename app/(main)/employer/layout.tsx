@@ -14,7 +14,7 @@ export default function EmployerLayout({ children }: LayoutProps<"/employer">) {
   return (
     <>
       {/* The space is held while the session is read, so the page below does not jump. */}
-      <Suspense fallback={<div className="mb-8 h-[45px] border-b border-border" />}>
+      <Suspense fallback={<div className="-mt-4 mb-8 h-[45px] border-b border-border sm:-mt-6" />}>
         <Tabs />
       </Suspense>
       {children}
