@@ -7,9 +7,10 @@ const columns = [
     title: "Job seekers",
     links: [
       { label: "Find jobs", href: "/jobs" },
-      { label: "Internships", href: "/jobs?type=internship" },
-      { label: "Remote jobs", href: "/jobs?arrangement=remote" },
-      { label: "My applications", href: "/candidate" },
+      { label: "Jobs for freshers", href: "/jobs/kind/freshers" },
+      { label: "Internships", href: "/jobs/kind/internship" },
+      { label: "Work from home", href: "/jobs/kind/work-from-home" },
+      { label: "Companies hiring", href: "/companies" },
     ],
   },
   {
@@ -17,6 +18,17 @@ const columns = [
     links: [
       { label: "Post a job", href: "/employer/jobs/new" },
       { label: "Hiring dashboard", href: "/employer" },
+      { label: "Get verified", href: "/employer/verification" },
+    ],
+  },
+  {
+    title: "wefikHire",
+    links: [
+      { label: "How it works", href: "/about" },
+      { label: "Help and safety", href: "/help" },
+      { label: "Contact us", href: "/contact" },
+      { label: "Privacy", href: "/privacy" },
+      { label: "Terms", href: "/terms" },
     ],
   },
 ];
@@ -27,8 +39,8 @@ const footerLink =
 export function SiteFooter() {
   return (
     <footer className="bg-deep text-deep-fg">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr]">
-        <div>
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:grid-cols-3 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
+        <div className="sm:col-span-3 md:col-span-1">
           <Logo onDark />
           <p className="mt-4 max-w-sm text-deep-fg/75">
             Post once. Hire anywhere. One place to find work and to hire, for every kind of job.

@@ -65,7 +65,11 @@ async function Content() {
       {company.suspendedAt && (
         <p role="status" className="mb-8 rounded-2xl bg-danger/10 px-4 py-3 font-medium text-danger">
           This company is suspended{company.suspendedReason ? `: ${company.suspendedReason}` : ""}. Your jobs are hidden
-          from candidates and you cannot publish new ones. Contact support if you think this is a mistake.
+          from candidates and you cannot publish new ones. {" "}
+          <Link href="/contact" className="underline underline-offset-4">
+            Contact us
+          </Link>{" "}
+          if you think this is a mistake.
         </p>
       )}
       <PageHeading title={company.name}>

@@ -5,36 +5,39 @@ import { button, buttonQuiet, card, cardHover, eyebrow, link } from "@/component
 import { CompanyAvatar, EmptyState, JobList } from "@/components/ui";
 import { formatSalary } from "@/lib/format";
 import { getCities, searchJobs } from "@/lib/jobs";
+import { aiConfigured } from "@/lib/resume-ai";
 
 const container = "mx-auto w-full max-w-6xl px-4 sm:px-6";
 
 const shortcuts = [
-  { label: "Fresher jobs", href: "/jobs?q=fresher" },
-  { label: "Part-time", href: "/jobs?type=part_time" },
-  { label: "Internships", href: "/jobs?type=internship" },
-  { label: "Work from home", href: "/jobs?arrangement=remote" },
+  { label: "Fresher jobs", href: "/jobs/kind/freshers" },
+  { label: "Part-time", href: "/jobs/kind/part-time" },
+  { label: "Internships", href: "/jobs/kind/internship" },
+  { label: "Work from home", href: "/jobs/kind/work-from-home" },
 ];
 
 const kinds = [
-  { label: "Retail", hint: "Shops and showrooms", href: "/jobs?industry=Retail" },
-  { label: "Delivery", hint: "Riders and drivers", href: "/jobs?industry=Delivery+%26+Logistics" },
-  { label: "Warehouse", hint: "Stock and supervision", href: "/jobs?industry=Warehouse" },
-  { label: "Hospitality", hint: "Hotels and kitchens", href: "/jobs?industry=Hospitality" },
-  { label: "Sales", hint: "Field and inside sales", href: "/jobs?industry=Sales+%26+Marketing" },
-  { label: "IT & Software", hint: "Developers and support", href: "/jobs?industry=IT+%26+Software" },
-  { label: "Internships", hint: "Start your career", href: "/jobs?type=internship" },
-  { label: "Remote", hint: "Work from anywhere", href: "/jobs?arrangement=remote" },
+  { label: "Retail", hint: "Shops and showrooms", href: "/jobs/kind/retail" },
+  { label: "Delivery", hint: "Riders and drivers", href: "/jobs/kind/delivery-logistics" },
+  { label: "Warehouse", hint: "Stock and supervision", href: "/jobs/kind/warehouse" },
+  { label: "Hospitality", hint: "Hotels and kitchens", href: "/jobs/kind/hospitality" },
+  { label: "Sales", hint: "Field and inside sales", href: "/jobs/kind/sales-marketing" },
+  { label: "IT & Software", hint: "Developers and support", href: "/jobs/kind/it-software" },
+  { label: "Internships", hint: "Start your career", href: "/jobs/kind/internship" },
+  { label: "Remote", hint: "Work from anywhere", href: "/jobs/kind/work-from-home" },
 ];
 
 const forSeekers = [
-  "Keep a separate profile for each kind of work you do.",
+  aiConfigured
+    ? "Upload your resume and your profile fills itself in. Check it, change anything, done."
+    : "Keep a separate profile for each kind of work you do.",
   "Apply in a few taps, with or without a resume.",
-  "See where every application stands, from sent to hired.",
+  "See where every application stands, and answer interview invitations in one place.",
 ];
 
 const forEmployers = [
   "One form for every kind of work, from daily wage to full-time.",
-  "Every applicant in one pipeline, from new to hired.",
+  "Every applicant in one place: compare, score, interview and hire with your team.",
   "Your own careers page, and a jobs widget for your website.",
 ];
 

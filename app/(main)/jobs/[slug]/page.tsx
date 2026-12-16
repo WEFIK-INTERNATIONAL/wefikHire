@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import Loading from "@/app/loading";
 import { ActionForm } from "@/components/action-form";
 import { Icon } from "@/components/icons";
+import { ShareJob } from "@/components/share-job";
 import { button, buttonQuiet, card, input, link } from "@/components/styles";
 import { Badge, CompanyAvatar, Field, VerifiedBadge } from "@/components/ui";
 import { application, candidateProfile, type job as jobTable, savedJob } from "@/db/schema";
@@ -111,6 +112,7 @@ async function Content({ params }: Props) {
           <Suspense fallback={null}>
             <SaveButton jobId={job.id} />
           </Suspense>
+          {isLive && <ShareJob title={`${job.title} at ${company.name}, ${job.city}`} url={`${SITE_URL}/jobs/${job.slug}`} />}
           <p className="mt-4 flex items-start gap-2 text-sm text-muted">
             <Icon name="shield" className="mt-0.5 size-4 text-brand" />
             Applying is free. Never pay anyone for a job.

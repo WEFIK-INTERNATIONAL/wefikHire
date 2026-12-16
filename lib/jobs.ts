@@ -2,6 +2,7 @@ import { and, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { company, job } from "@/db/schema";
 import { db } from "@/lib/db";
+import { JOB_KINDS, countKinds } from "@/lib/kinds";
 import { EDUCATION, EMPLOYMENT_TYPE, INDUSTRIES, SHIFT, WORK_ARRANGEMENT, WORK_CATEGORY, keys, known } from "@/lib/taxonomy";
 
 export const PAGE_SIZE = 20;
@@ -22,8 +23,8 @@ const citySlug = sql<string>`trim(both '-' from lower(regexp_replace(${job.city}
  */
 const monthlyPay = sql<number>`(coalesce(${job.salaryMax}, ${job.salaryMin}) * case ${job.salaryPeriod} when 'hour' then 208 when 'day' then 26 when 'week' then 4.33 when 'year' then 1.0 / 12 else 1 end)`;
 
-/** A city needs this many open jobs before it gets its own indexable page. */
-export const MIN_JOBS_FOR_CITY_PAGE = 3;
+/** A city or kind of work needs this many open jobs before its page is offered to search engines. */
+export const MIN_JOBS_FOR_LANDING_PAGE = 3;
 
 const listing = {
   id: job.id,
@@ -75,7 +76,8 @@ export type JobFilters = {
   page?: number;
 };
 
-const likePattern = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+/** Text typed by a person as a "contains" pattern, with the wildcards in it taken literally. */
+export const likePattern = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
 
 /**
  * The rules a set of filters stands for. Shared by search and by job alerts, so an alert finds exactly
@@ -179,6 +181,40 @@ export async function getCities() {
     .limit(200);
 }
 
+/** Kinds of work with open jobs, busiest first, with the address of each one's page. */
+export async function getKinds() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("jobs");
+
+  const fresher = sql<boolean>`${job.experienceMin} = 0`;
+  const groups = await db
+    .select({ type: job.employmentType, arrangement: job.workArrangement, industry: job.industry, fresher, jobs: sql<number>`count(*)::int` })
+    .from(job)
+    .where(isLive)
+    .groupBy(job.employmentType, job.workArrangement, job.industry, fresher);
+  return [...countKinds(groups)]
+    .map(([slug, jobs]) => ({ slug, jobs, title: JOB_KINDS.get(slug)!.title }))
+    .sort((a, b) => b.jobs - a.jobs);
+}
+
+/** Companies with at least one open job, busiest first. */
+export async function getHiringCompanies() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("jobs");
+
+  // ponytail: the first 200. Add paging and a search box when more companies than that are hiring at once.
+  return db
+    .select({ slug: company.slug, name: company.name, city: company.city, logo: company.logoKey, verification: company.verification, jobs: sql<number>`count(*)::int` })
+    .from(company)
+    .innerJoin(job, eq(job.companyId, company.id))
+    .where(isLive)
+    .groupBy(company.id)
+    .orderBy(desc(sql`count(*)`), company.name)
+    .limit(200);
+}
+
 export async function getCompanyBySlug(slug: string) {
   "use cache";
   cacheLife("hours");
@@ -206,6 +242,7 @@ export async function getSitemapEntries() {
     .innerJoin(job, eq(job.companyId, company.id))
     .where(isLive);
   // Only cities with enough jobs to be useful are offered to search engines.
-  const cities = (await getCities()).filter((city) => city.jobs >= MIN_JOBS_FOR_CITY_PAGE);
-  return { jobs, companies, cities };
+  const cities = (await getCities()).filter((city) => city.jobs >= MIN_JOBS_FOR_LANDING_PAGE);
+  const kinds = (await getKinds()).filter((kind) => kind.jobs >= MIN_JOBS_FOR_LANDING_PAGE);
+  return { jobs, companies, cities, kinds };
 }

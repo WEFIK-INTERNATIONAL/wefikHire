@@ -3,7 +3,18 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
-import { auditLog, company, job, jobReport, verificationRequest } from "@/db/schema";
+import {
+  auditLog,
+  company,
+  job,
+  jobReport,
+  platformAdmin,
+  session,
+  supportRequest,
+  user,
+  userSuspension,
+  verificationRequest,
+} from "@/db/schema";
 import { db } from "@/lib/db";
 import { notifyCompany } from "@/lib/notifications";
 import { requireAdmin } from "@/lib/session";
@@ -127,6 +138,54 @@ export async function restoreCompany(companyId: string) {
   refreshCompany(restored.slug);
   await audit(admin, "Restored company", restored.name);
   await notifyCompany(companyId, { title: `${restored.name} is active again`, href: "/employer" });
+  refresh();
+}
+
+/**
+ * Block a person: they are signed out everywhere and cannot sign in (see the session hook in lib/auth.ts).
+ * Their applications stay with the employers who received them. Staff cannot be blocked from here.
+ */
+export async function blockPerson(userId: string, formData: FormData) {
+  const admin = await requireAdmin();
+  const reason = shortText(formData, "reason");
+  if (!reason) return; // the form requires it; the activity log needs to say why
+
+  const [person] = await db
+    .select({ name: user.name, staff: platformAdmin.userId })
+    .from(user)
+    .leftJoin(platformAdmin, eq(platformAdmin.userId, user.id))
+    .where(eq(user.id, userId))
+    .limit(1);
+  if (!person || person.staff) return;
+
+  const [blocked] = await db
+    .insert(userSuspension)
+    .values({ userId, reason })
+    .onConflictDoNothing()
+    .returning({ userId: userSuspension.userId });
+  // Blocked first, then signed out, so nobody can sign straight back in between the two.
+  await db.delete(session).where(eq(session.userId, userId));
+  if (blocked) await audit(admin, "Blocked person", person.name, reason);
+  refresh();
+}
+
+export async function unblockPerson(userId: string) {
+  const admin = await requireAdmin();
+  const removed = await db.delete(userSuspension).where(eq(userSuspension.userId, userId)).returning({ userId: userSuspension.userId });
+  if (!removed[0]) return;
+  const [person] = await db.select({ name: user.name }).from(user).where(eq(user.id, userId)).limit(1);
+  await audit(admin, "Unblocked person", person?.name ?? "Unknown person");
+  refresh();
+}
+
+/** Staff have answered a message from the Contact page. */
+export async function resolveSupportRequest(requestId: string) {
+  await requireAdmin();
+  if (!isUuid(requestId)) return;
+  await db
+    .update(supportRequest)
+    .set({ resolvedAt: new Date() })
+    .where(and(eq(supportRequest.id, requestId), isNull(supportRequest.resolvedAt)));
   refresh();
 }
 

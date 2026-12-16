@@ -1,8 +1,9 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
+import Link from "next/link";
 import { type FormEvent, useState } from "react";
-import { button, input } from "./styles";
+import { button, input, link } from "./styles";
 import { Field } from "./ui";
 
 const authClient = createAuthClient();
@@ -58,6 +59,19 @@ export function AuthForm({ mode, next }: { mode: "sign-in" | "sign-up"; next: st
       <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-medium text-danger empty:hidden">
         {error}
       </p>
+      {mode === "sign-up" && (
+        <p className="text-sm text-muted">
+          By creating an account you agree to the{" "}
+          <Link href="/terms" className={link}>
+            terms
+          </Link>{" "}
+          and to{" "}
+          <Link href="/privacy" className={link}>
+            how we use your data
+          </Link>
+          .
+        </p>
+      )}
       <button type="submit" disabled={pending} className={`${button} w-full`}>
         {pending ? "Please wait…" : mode === "sign-up" ? "Create account" : "Sign in"}
       </button>

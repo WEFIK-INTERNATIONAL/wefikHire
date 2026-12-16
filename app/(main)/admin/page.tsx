@@ -1,23 +1,17 @@
-import { desc, eq, isNotNull } from "drizzle-orm";
+import { desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Loading from "@/app/loading";
-import { button, buttonQuiet, card, input, inputInline, link } from "@/components/styles";
-import { Badge, EmptyState, Options, PageHeading, VerifiedBadge } from "@/components/ui";
-import { auditLog, company, job, jobReport, user, verificationRequest } from "@/db/schema";
-import {
-  resolveReport,
-  restoreCompany,
-  restoreJob,
-  reviewVerification,
-  setCompanyVerification,
-  suspendCompany,
-} from "@/lib/admin-actions";
+import { button, buttonQuiet, card, input, link } from "@/components/styles";
+import { Badge, EmptyState, PageHeading } from "@/components/ui";
+import { application, company, job, jobReport, supportRequest, user, verificationRequest } from "@/db/schema";
+import { resolveReport, resolveSupportRequest, restoreJob, reviewVerification } from "@/lib/admin-actions";
 import { db } from "@/lib/db";
 import { formatDate, isHttpUrl } from "@/lib/format";
+import { isLive } from "@/lib/jobs";
 import { requireAdmin } from "@/lib/session";
-import { COMPANY_TYPE, REPORT_REASON, VERIFICATION } from "@/lib/taxonomy";
+import { COMPANY_TYPE, REPORT_REASON } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -41,7 +35,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
 async function Content() {
   await requireAdmin();
 
-  const [requests, reports, removed, companies, activity] = await Promise.all([
+  const [requests, reports, removed, messages, [totals]] = await Promise.all([
     db
       .select({ request: verificationRequest, company })
       .from(verificationRequest)
@@ -69,13 +63,45 @@ async function Content() {
       .where(isNotNull(job.suspendedAt))
       .orderBy(desc(job.suspendedAt))
       .limit(50),
-    db.select().from(company).orderBy(desc(company.createdAt)).limit(50),
-    db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(30),
+    db
+      .select({ request: supportRequest, name: user.name, email: user.email })
+      .from(supportRequest)
+      .innerJoin(user, eq(user.id, supportRequest.userId))
+      .where(isNull(supportRequest.resolvedAt))
+      .orderBy(supportRequest.createdAt)
+      .limit(50),
+    db
+      .select({
+        people: sql<number>`(select count(*) from ${user})::int`,
+        newPeople: sql<number>`(select count(*) from ${user} where ${user.createdAt} > now() - interval '7 days')::int`,
+        companies: sql<number>`(select count(*) from ${company})::int`,
+        openJobs: sql<number>`(select count(*) from ${job} where ${isLive})::int`,
+        applications: sql<number>`(select count(*) from ${application})::int`,
+        newApplications: sql<number>`(select count(*) from ${application} where ${application.createdAt} > now() - interval '7 days')::int`,
+      })
+      .from(sql`(select 1) as one`),
   ]);
+  const numbers = [
+    { label: "People", value: totals.people, recent: totals.newPeople },
+    { label: "Companies", value: totals.companies },
+    { label: "Open jobs", value: totals.openJobs },
+    { label: "Applications", value: totals.applications, recent: totals.newApplications },
+  ];
 
   return (
     <div className="space-y-14">
-      <PageHeading title="Admin" />
+      <div>
+        <PageHeading title="Admin" />
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {numbers.map(({ label, value, recent }) => (
+            <div key={label} className={`${card} p-5`}>
+              <dt className="text-sm text-muted">{label}</dt>
+              <dd className="mt-1 font-display text-3xl font-semibold tabular-nums">{value.toLocaleString("en-IN")}</dd>
+              {recent != null && <dd className="mt-1 text-sm text-muted">{recent.toLocaleString("en-IN")} in the last 7 days</dd>}
+            </div>
+          ))}
+        </dl>
+      </div>
 
       <section>
         <SectionHeading title="Verification requests" count={requests.length} />
@@ -192,6 +218,40 @@ async function Content() {
         )}
       </section>
 
+      <section>
+        <SectionHeading title="Messages" count={messages.length} />
+        {messages.length === 0 ? (
+          <EmptyState>No messages waiting for a reply.</EmptyState>
+        ) : (
+          <ul className="space-y-4">
+            {messages.map(({ request, name, email }) => (
+              <li key={request.id} className={`${card} p-5 sm:p-6`}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-semibold">{request.subject}</h3>
+                    <p className="text-sm text-muted">
+                      {name} · {email}
+                    </p>
+                  </div>
+                  <p className="text-sm text-muted">{formatDate(request.createdAt)}</p>
+                </div>
+                <p className="mt-3 whitespace-pre-line">{request.message}</p>
+                <div className="mt-5 flex flex-wrap gap-3 border-t border-border pt-5">
+                  <a href={`mailto:${email}?subject=${encodeURIComponent(`Re: ${request.subject}`)}`} className={button}>
+                    Reply by email
+                  </a>
+                  <form action={resolveSupportRequest.bind(null, request.id)}>
+                    <button type="submit" className={buttonQuiet}>
+                      Mark as done
+                    </button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {removed.length > 0 && (
         <section>
           <SectionHeading title="Jobs taken down" count={removed.length} />
@@ -216,73 +276,6 @@ async function Content() {
         </section>
       )}
 
-      <section>
-        <SectionHeading title="Companies" count={companies.length} />
-        <ul className="space-y-3">
-          {companies.map((item) => (
-            <li key={item.id} className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
-              <div>
-                <h3 className="flex flex-wrap items-center gap-2 font-sans text-base font-semibold tracking-normal">
-                  <Link href={`/companies/${item.slug}`} className={link}>
-                    {item.name}
-                  </Link>
-                  <VerifiedBadge level={item.verification} />
-                  {item.suspendedAt && <Badge tone="danger">Suspended</Badge>}
-                </h3>
-                <p className="text-sm text-muted">
-                  {COMPANY_TYPE[item.type]} · {item.city} · Joined {formatDate(item.createdAt)}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <form action={setCompanyVerification.bind(null, item.id)} className="flex gap-2">
-                  <select name="level" defaultValue={item.verification} aria-label={`Verification level for ${item.name}`} className={inputInline}>
-                    <Options labels={VERIFICATION} />
-                  </select>
-                  <button type="submit" className={buttonQuiet}>
-                    Set
-                  </button>
-                </form>
-                {item.suspendedAt ? (
-                  <form action={restoreCompany.bind(null, item.id)}>
-                    <button type="submit" className={buttonQuiet}>
-                      Lift suspension
-                    </button>
-                  </form>
-                ) : (
-                  <form action={suspendCompany.bind(null, item.id)} className="flex gap-2">
-                    <input name="reason" required maxLength={500} placeholder="Reason" aria-label={`Reason for suspending ${item.name}`} className={`${inputInline} w-40`} />
-                    <button
-                      type="submit"
-                      className="min-h-11 rounded-full border border-danger px-4 font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                    >
-                      Suspend
-                    </button>
-                  </form>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section>
-        <SectionHeading title="Recent staff activity" count={activity.length} />
-        {activity.length === 0 ? (
-          <EmptyState>Nothing recorded yet.</EmptyState>
-        ) : (
-          <ul className={`${card} divide-y divide-border`}>
-            {activity.map((entry) => (
-              <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                <span>
-                  <strong>{entry.actorName}</strong> · {entry.action} · {entry.target}
-                  {entry.detail && <span className="text-muted"> · {entry.detail}</span>}
-                </span>
-                <span className="text-muted">{formatDate(entry.createdAt)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

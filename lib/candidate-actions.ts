@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, gt, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { aiUsage, application, candidateProfile, file, interview, job, jobAlert, jobReport, notification, savedJob } from "@/db/schema";
@@ -11,7 +11,7 @@ import { isLive } from "@/lib/jobs";
 import { notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { type ProfileDraft, aiConfigured, readResumePdf } from "@/lib/resume-ai";
 import { requireUser } from "@/lib/session";
-import { isPdf, putFile } from "@/lib/storage";
+import { deleteFile, isPdf, putFile } from "@/lib/storage";
 import { REPORT_REASON } from "@/lib/taxonomy";
 import { type FormState, isUuid, parseForm, profileInput, reportInput } from "@/lib/validation";
 
@@ -27,10 +27,23 @@ async function checkResume(upload: FormDataEntryValue | null): Promise<{ bytes?:
 }
 
 /**
- * Keep an already checked resume and return the new file's id.
- * ponytail: a replaced resume is kept, because applications already sent still point to it. Old files
- * go only when the account is deleted. Add a clean-up when a retention policy exists.
+ * Remove this person's uploads that nothing points to any more: replaced, taken off a profile, or left by a
+ * deleted profile. A resume that was sent with an application stays, because the employer still reads it.
  */
+async function dropUnusedFiles(ownerId: string) {
+  const onProfile = db.select({ id: candidateProfile.id }).from(candidateProfile).where(eq(candidateProfile.resumeFileId, file.id));
+  const onApplication = db
+    .select({ id: application.id })
+    .from(application)
+    .where(and(eq(application.userId, ownerId), sql`${application.snapshot}->>'resumeFileId' = ${file.id}::text`));
+  const dropped = await db
+    .delete(file)
+    .where(and(eq(file.ownerId, ownerId), notExists(onProfile), notExists(onApplication)))
+    .returning({ storageKey: file.storageKey });
+  await Promise.all(dropped.map((item) => deleteFile(item.storageKey)));
+}
+
+/** Keep an already checked resume and return the new file's id. */
 async function storeResume(ownerId: string, name: string, bytes: Uint8Array) {
   const id = crypto.randomUUID();
   await putFile(id, bytes);
@@ -129,6 +142,7 @@ export async function deleteProfile(profileId: string) {
   await db
     .delete(candidateProfile)
     .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)));
+  await dropUnusedFiles(user.id);
   redirect("/candidate/profiles");
 }
 

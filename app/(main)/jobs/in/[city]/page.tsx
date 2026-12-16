@@ -5,13 +5,13 @@ import { Suspense } from "react";
 import Loading from "@/app/loading";
 import { buttonQuiet, eyebrow } from "@/components/styles";
 import { JobList } from "@/components/ui";
-import { MIN_JOBS_FOR_CITY_PAGE, getCities, searchJobs } from "@/lib/jobs";
+import { MIN_JOBS_FOR_LANDING_PAGE, getCities, searchJobs } from "@/lib/jobs";
 
 type Props = PageProps<"/jobs/in/[city]">;
 
 /**
  * "Jobs in Kolkata": one indexable page per city. A city page exists only while the city has open jobs,
- * and is offered to search engines only once it has enough of them to be useful (see MIN_JOBS_FOR_CITY_PAGE).
+ * and is offered to search engines only once it has enough of them to be useful (see MIN_JOBS_FOR_LANDING_PAGE).
  */
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { city } = await params;
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title: `Jobs in ${name}`,
     description: `Open jobs in ${name}: full-time, part-time, internships and more. Apply free with one profile.`,
     alternates: { canonical: `/jobs/in/${city}` },
-    robots: jobs.length >= MIN_JOBS_FOR_CITY_PAGE ? undefined : { index: false },
+    robots: jobs.length >= MIN_JOBS_FOR_LANDING_PAGE ? undefined : { index: false },
   };
 }
 

@@ -1,14 +1,15 @@
 "use server";
 
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { company, companyMember, file, user as userTable, userSettings } from "@/db/schema";
+import { company, companyMember, file, supportRequest, user as userTable, userSettings } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { notifyAdmins } from "@/lib/notifications";
 import { needsEmailVerification, requireUser } from "@/lib/session";
 import { deleteFile } from "@/lib/storage";
-import type { FormState } from "@/lib/validation";
+import { type FormState, parseForm, supportInput } from "@/lib/validation";
 
 /** Send the "confirm your email" message again. */
 export async function resendVerification() {
@@ -17,6 +18,21 @@ export async function resendVerification() {
     await auth.api.sendVerificationEmail({ body: { email: user.email, callbackURL: "/account" } });
   }
   redirect("/account?sent=1");
+}
+
+const MAX_OPEN_REQUESTS = 5;
+
+/** A message from the Contact page. Staff see it in /admin and answer by email. */
+export async function sendSupportRequest(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser("/contact");
+  const parsed = parseForm(supportInput, formData);
+  if (!parsed.ok) return { error: parsed.error };
+  const open = await db.$count(supportRequest, and(eq(supportRequest.userId, user.id), isNull(supportRequest.resolvedAt)));
+  if (open >= MAX_OPEN_REQUESTS) return { error: "We still have your earlier messages. Please wait for our reply first." };
+
+  await db.insert(supportRequest).values({ ...parsed.data, userId: user.id });
+  await notifyAdmins({ title: `Message from ${user.name}: ${parsed.data.subject}`, href: "/admin" });
+  redirect("/contact?sent=1");
 }
 
 export async function setEmailNotifications(formData: FormData) {

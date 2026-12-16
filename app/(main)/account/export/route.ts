@@ -5,10 +5,13 @@ import {
   company,
   companyMember,
   file,
+  interview,
   job,
+  jobAlert,
   jobReport,
   notification,
   savedJob,
+  supportRequest,
   userSettings,
 } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -19,7 +22,7 @@ export async function GET() {
   const user = await getUser();
   if (!user) return Response.json({ error: "Sign in first" }, { status: 401 });
 
-  const [settings, profiles, applications, saved, reports, notifications, memberships, files] = await Promise.all([
+  const [settings, profiles, applications, saved, reports, notifications, memberships, files, alerts, messages, interviews] = await Promise.all([
     db.select().from(userSettings).where(eq(userSettings.userId, user.id)),
     db.select().from(candidateProfile).where(eq(candidateProfile.userId, user.id)),
     db
@@ -57,6 +60,26 @@ export async function GET() {
       .innerJoin(company, eq(company.id, companyMember.companyId))
       .where(eq(companyMember.userId, user.id)),
     db.select({ name: file.name, size: file.size, uploadedAt: file.createdAt }).from(file).where(eq(file.ownerId, user.id)),
+    db.select({ alert: jobAlert.label, since: jobAlert.createdAt }).from(jobAlert).where(eq(jobAlert.userId, user.id)),
+    db
+      .select({ subject: supportRequest.subject, message: supportRequest.message, sentAt: supportRequest.createdAt })
+      .from(supportRequest)
+      .where(eq(supportRequest.userId, user.id)),
+    db
+      .select({
+        job: job.title,
+        company: company.name,
+        startsAt: interview.startsAt,
+        minutes: interview.minutes,
+        place: interview.place,
+        note: interview.note,
+        status: interview.status,
+      })
+      .from(interview)
+      .innerJoin(application, eq(application.id, interview.applicationId))
+      .innerJoin(job, eq(job.id, application.jobId))
+      .innerJoin(company, eq(company.id, interview.companyId))
+      .where(eq(application.userId, user.id)),
   ]);
 
   const data = {
@@ -70,6 +93,9 @@ export async function GET() {
     notifications,
     hiringTeams: memberships,
     uploadedFiles: files,
+    jobAlerts: alerts,
+    interviews,
+    messagesToSupport: messages,
   };
 
   return new Response(JSON.stringify(data, null, 2), {
