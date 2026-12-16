@@ -26,11 +26,29 @@ These are all the app reads today. `.env.example` lists them. The first four are
 | `NEXT_PUBLIC_SITE_URL` | Canonical links, sitemap, structured data, the embed snippet shown to employers | `https://hire.wefik.in` |
 | `SMTP_URL` | Sending email. Leave it unset and no email is sent, and nobody is asked to confirm their email | `smtps://user:pass@smtp.example.com:465` |
 | `MAIL_FROM` | The sender shown on emails. Must be an address the email service lets you send from | `wefikHire <no-reply@wefik.in>` |
+| `ANTHROPIC_API_KEY` | Filling a profile from a resume with AI. Leave it unset and the option does not appear | a key from the Claude Console |
+| `SUPPORT_EMAIL` | An address shown on the Contact page, which people who are signed out or blocked need | `help@wefik.in` |
 | `STORAGE_DIR` | Folder for uploaded files. Defaults to `.data/uploads` | `/var/data/uploads` |
 
 `BETTER_AUTH_URL` and `NEXT_PUBLIC_SITE_URL` must be the real public address. If they are wrong, sign-in
 fails, the links in emails point to the wrong place, and search engines are sent to the wrong place.
-Never commit `.env`. `SMTP_URL` holds a password: treat it like `BETTER_AUTH_SECRET`.
+Never commit `.env`. `SMTP_URL` and `ANTHROPIC_API_KEY` are secrets: treat them like `BETTER_AUTH_SECRET`.
+
+## AI resume reading
+
+The app sends the chosen PDF to Anthropic's Claude API from the server and shows the answer in the form.
+
+- [ ] Create a key in the [Claude Console](https://platform.claude.com), in a workspace of its own, and set a
+      monthly spend limit there. The app's own limits (`READS_PER_PERSON` and `READS_PER_DAY` in
+      `lib/candidate-actions.ts`) are the second line, not the first.
+- [ ] Set `ANTHROPIC_API_KEY` and restart. The card on the profile form changes to “Upload your resume and we
+      fill this in”.
+- [ ] Try it with ten real resumes, including a scanned one and one that is not in English. This has not been
+      done: it was built against a stand-in.
+- [ ] Check Anthropic's data terms against your privacy notice. `/privacy` tells people the file is sent.
+
+The model is `MODEL` in `lib/resume-ai.ts`. A smaller model costs less; compare the results on the same ten
+resumes before changing it. Reading can take half a minute, so the host must allow a request that long.
 
 ## Uploads
 
@@ -52,9 +70,7 @@ that disk and include it in backups.
 ## Automated checks
 
 `.github/workflows/ci.yml` runs on every push to `main` and on every pull request: install, migrate a
-throwaway PostgreSQL, lint, typecheck, tests, build. It needs no secrets. It has not run yet; the first
-push that includes it is its first run. If it fails, read the failing step's log before changing the
-workflow.
+throwaway PostgreSQL, lint, typecheck, tests, build. It needs no secrets.
 
 ## The accounts you plan to add
 
@@ -89,7 +105,7 @@ For example `hire.wefik.in`.
 | --- | --- |
 | DNS for the subdomain | No code change |
 | Rate limiting and bot rules in front of the site | No code change. First targets: `/api/auth/*`, `/api/v1/*`, `/jobs` search |
-| R2 object storage for resumes, then company logos and verification documents | `lib/storage.ts` only: `putFile`, `getFile`, `deleteFile`. Resume upload already works against a local folder. Logos and verification documents need their own forms |
+| R2 object storage for resumes and company logos, then verification documents | `lib/storage.ts` only: `putFile`, `getFile`, `deleteFile`. Both kinds of upload already work against a local folder. Verification documents need their own form |
 | Turnstile on sign-up and report forms | `components/auth-form.tsx`, `app/(main)/jobs/[slug]/report/page.tsx` |
 
 If the site is proxied through Cloudflare while hosted on Vercel, follow both providers' current guidance
@@ -174,7 +190,9 @@ Not optional. Each is tracked in [ROADMAP.md](ROADMAP.md) or [SECURITY.md](SECUR
 - [ ] Uploads on storage that survives a deploy
 - [ ] Rate limits that work across instances
 - [x] Account deletion and data export (on the account page)
-- [ ] Privacy policy and terms
+- [ ] Privacy notice and terms checked by a lawyer (drafts are at `/privacy` and `/terms`)
+- [ ] `SUPPORT_EMAIL` set
+- [ ] Resume reading tried with real resumes, and a spend limit set
 - [ ] Database backups switched on and a restore tested
 - [ ] Error monitoring
-- [ ] Automated checks on every push (written; confirm the first run passes)
+- [x] Automated checks on every push

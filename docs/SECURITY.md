@@ -32,6 +32,12 @@ work history and resumes, and attracts fake employers, so this is part of the pr
   the owner, a member of a company that received an application carrying that file, or staff. Checked by
   hand with each kind of account and signed out.
 - The applicants CSV is scoped to the caller's company like every other employer read.
+- `/logos/{key}` is public and serves only keys that are a company's current logo, so it cannot be used to
+  fetch a resume.
+- An **invitation** to a hiring team can be accepted only by someone signed in with that address, once the
+  address is confirmed. Accepting uses it up.
+- A **blocked person** is signed out everywhere, and no new session can be created for them, whichever way
+  they sign in (`databaseHooks` in `lib/auth.ts`). Staff cannot be blocked from the staff area.
 
 ### Input and output
 
@@ -47,6 +53,12 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - **Uploads** are PDF only, 2 MB at most. The type is decided from the file's first bytes, not its name
   or what the browser claims. Files are stored under a random id, never under the name typed, and are
   sent back with `X-Content-Type-Options: nosniff`, no caching, and a file name reduced to plain letters.
+- **Logos** are PNG, JPG or WebP, 1 MB at most, judged by their first bytes. SVG is refused because it can
+  carry scripts.
+- **Resumes read by AI** are treated as data: the request tells the model to ignore instructions inside the
+  file, the answer must match a fixed shape, every value is trimmed to what the form accepts, and it only
+  ever lands in that person's own form. Nothing is saved until they save it. Ten readings a day for each
+  person and 1,000 in all.
 - **CSV export** prefixes cells that start with `=`, `+`, `-` or `@`, so a spreadsheet does not run text
   typed by an applicant as a formula (`toCsv` in `lib/format.ts`, with tests).
 - Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: SAMEORIGIN` and a
@@ -74,6 +86,9 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - A candidate's other profiles, and the list of other jobs they applied to, are never shown to an employer.
 - Recruiter notes are never shown to the candidate.
 - Pay marked private by the employer is not sent to browsers or the API.
+- A resume is sent to the AI service only when the person chooses a PDF to fill in the form (or presses the
+  button, when editing), and the form says so beside the control. AI is not used to rank or judge anyone.
+- A resume that no profile or application uses any more is deleted straight away.
 - Emails about applications and jobs can be switched off on the account page. Emails about the account
   itself (confirmation, password reset) are always sent.
 - Deleting an account removes the person's profiles, applications, uploaded files, reports and
@@ -85,12 +100,10 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 | --- | --- | --- |
 | Email confirmation and password reset are off until `SMTP_URL` is set | Without it, someone can register with an address they do not own, and a forgotten password locks the person out | An email service. See [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Rate limiting counts in memory, per server | Weak once there is more than one instance. The public API and search have none | Redis or the host's rate limiting. See [DEPLOYMENT.md](DEPLOYMENT.md) |
-| No suspend for a user | Staff can suspend a company, but not a candidate or an abusive reporter | A column on `user` and a check in `getUser` |
 | The audit log covers staff only | No record of what an employer's team changed | Call the same `audit` helper from employer actions |
-| No retention policy | Old applications are kept for ever. A resume that was replaced stays on disk until the account is deleted, because sent applications still point to it | A policy, then a scheduled clean-up |
-| No limit on how many files one account uploads | Each save with a new file stores up to 2 MB | A per-account count or size limit, with the clean-up above |
+| No retention policy | Old applications, with the resume sent with them, are kept until the candidate deletes their account | A policy, then a scheduled clean-up |
 | Uploads are not scanned | A PDF can still carry something harmful for the person who opens it | A scanning step before the file is offered to employers |
-| No privacy policy, terms or consent records | Needed before real users | Legal text, then a consent step at sign-up |
+| Privacy notice and terms are unreviewed, and consent is not recorded | Needed before real users | Legal text, then a consent step at sign-up |
 | No two-factor sign-in for staff | An admin password is a single point of failure | Better Auth's two-factor plugin |
 | Resume links are still allowed beside uploads | The platform cannot protect or delete what a link points to | Decide whether to drop the link field once uploads are on real storage |
 | Uploads sit on the server's disk | Lost on hosts without a permanent disk; not encrypted beyond the disk itself | Private object storage. See [DEPLOYMENT.md](DEPLOYMENT.md) |
@@ -104,7 +117,7 @@ The product is meant to meet them. Status against the main duties:
 
 | Duty | Status |
 | --- | --- |
-| Tell people clearly what is collected and why | Not started (needs the privacy notice) |
+| Tell people clearly what is collected and why | Drafted at `/privacy`, linked from sign-up and the footer. Needs legal review |
 | Consent and a way to withdraw it | Not started |
 | Share data only for the purpose given | In place by design: data goes to an employer only on applying |
 | Let people see, correct and delete their data | In place: profiles can be edited and deleted; the account page has a data download and account deletion |

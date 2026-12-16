@@ -113,11 +113,16 @@ All shared pieces are in [components/](components/).
 | Card | `card`, `cardHover` | Add `cardHover` when the whole card is a link |
 | Field | `Field` in `ui.tsx` | Label wraps the control, optional hint below |
 | Badge | `Badge` | Tones: neutral, brand, warn, danger |
-| Company avatar | `CompanyAvatar` | Initial in a tinted tile, until companies can upload a logo |
+| Company avatar | `CompanyAvatar` | The company's logo on white (`logo` token, the same in both themes), or its initial in a tinted tile |
+| Tabs | `SectionNav` | The candidate, employer and staff areas. Scrolls sideways on phones |
+| Quiet removal | `buttonDanger` in `styles.ts` | Withdraw, remove, cancel |
+| Select beside a button | `inputInline` in `styles.ts` | `input` at its natural width |
+| Good-news line | `Notice` | After a redirect, at the top of the page |
+| Reading page | `Article`, `Part` in `article.tsx` | Help, about, privacy, terms |
 | Job card | `JobCard`, `JobList` | The one way a job appears in a list |
 | Form with errors | `ActionForm` | Shows the server's message, keeps what was typed |
 | Icons | `Icon` in `icons.tsx` | One 24px line set. Decoration only: text carries the meaning |
-| Header, footer | `site-header.tsx`, `site-footer.tsx` | Footer is the `deep` surface |
+| Header, footer | `site-header.tsx`, `mobile-menu.tsx`, `site-footer.tsx` | On phones the links sit in a panel and the bell stays visible. Footer is the `deep` surface |
 
 Every control has a visible focus state and a 44px touch target.
 

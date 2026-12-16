@@ -21,10 +21,13 @@ pnpm dev                    # http://localhost:3000
 http://localhost:8025. A new account you create will be asked to confirm its email, so open that inbox
 and click the link. To work with email switched off, remove `SMTP_URL` from `.env`.
 
+**AI in development.** Filling a profile from a resume is off until `.env` has an `ANTHROPIC_API_KEY`. The tests do
+not need one: `lib/resume-ai.test.ts` runs the real client against a local server.
+
 **Uploads in development** are written to `.data/uploads/`, which git ignores.
 
 The demo sign-ins are at the top of [db/seed.ts](../db/seed.ts): an employer who owns a verified company,
-a candidate with two profiles, and a platform admin. All three are marked as having confirmed their
+a candidate with two profiles, a platform admin, and three made-up applicants for the shop job. All three are marked as having confirmed their
 email. The seed can be run again safely and refuses to run in production.
 
 ## Commands
@@ -54,6 +57,9 @@ Before you push: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 | A file the person downloads | A `route.ts` beside the page it belongs to, with the same access check as that page (see `app/files/[id]/route.ts`) |
 | Sending an email | Usually `notify` (below). For anything else, `sendMail` from `lib/mailer.ts` |
 | Reading or writing an uploaded file | `lib/storage.ts`, and only there |
+| A page in the candidate, employer or staff area | The page, then its tab in that area's `layout.tsx` |
+| A search filter | `JobFilters` and `jobConditions` in `lib/jobs.ts`, then the form and chips in `app/(main)/jobs/page.tsx`. If it makes sense in an alert, also `lib/alert-filters.ts` |
+| Something the AI should read from a resume | The schema and `toProfileDraft` in `lib/resume-ai.ts`, then `ProfileForm` |
 | A cached public query | `lib/jobs.ts` |
 | A form's rules | A schema in `lib/validation.ts` |
 | A list of choices | `lib/taxonomy.ts` |

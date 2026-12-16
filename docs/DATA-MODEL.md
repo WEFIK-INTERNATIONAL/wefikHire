@@ -8,14 +8,18 @@ Every table, what it is for, and how the tables relate. The source of truth is
 ```
 user ──< company_member >── company ──< job ──< application >── user (candidate)
   │                            │          │          │
-  │                            │          │          └──< application_note
+  │                            │          │          ├──< application_note
+  │                            │          │          └──< interview
   │                            │          ├──< job_report >── user (reporter)
   │                            │          └──< saved_job >── user
-  │                            └──< verification_request
+  │                            ├──< verification_request
+  │                            └──< company_invitation   (by email address, not by user)
   ├──< candidate_profile ──< application (profile_id, optional)
   ├──< file                        (uploaded resumes; a profile points to one)
   ├──< notification
   ├─── user_settings
+  ├──< job_alert, support_request, ai_usage
+  ├─── user_suspension
   ├─── platform_admin ──< audit_log (actor)
   └──< session, account            (Better Auth)
 ```
@@ -49,6 +53,9 @@ a candidate if they have profiles or applications. One account can be both.
 | `verification` | `unverified` (default), `verified`, `trusted`. Changed only by platform staff |
 | `suspended_at`, `suspended_reason` | Set by platform staff. While set, the company cannot publish, and its careers page and feed answer "not found" |
 
+`logo_key` and `logo_type` point to the logo in storage. A new logo gets a new key and the old file is
+deleted, so browsers can keep a logo for a year.
+
 Suspending a company also takes its jobs down with the reason `Company suspended`. Lifting the suspension
 restores only the jobs that carry that reason, so a job staff took down for its own reason stays down.
 
@@ -56,6 +63,12 @@ restores only the jobs that carry that reason, so a job staff took down for its 
 
 Primary key `(company_id, user_id)`. `role` is one of owner, hr_manager, recruiter, hiring_manager,
 interviewer, viewer. The person who creates a company becomes its owner.
+
+### `company_invitation`
+
+Someone asked to join a team who had no confirmed account: `email`, `role`, `invited_by` (a name). Unique on
+`(company_id, email)`. They see it on `/employer` when signed in with that address. Accepting or declining
+deletes it.
 
 ### `verification_request`
 
@@ -76,7 +89,7 @@ the action, not by the database.
 | Place | `city`, `area`, `pincode` |
 | Pay | `salary_min`, `salary_max` (whole rupees), `salary_period`, `salary_public` |
 | Requirements | `experience_min` (years), `education`, `skills[]`, `shift`, `benefits[]`, `vacancies` |
-| Applying | `resume_required`, `questions` (JSON list of `{id, label, type, required}`) |
+| Applying | `resume_required`, `questions` (JSON list of `{id, label, type, required}`; type `choice` also has `options`) |
 | Lifecycle | `status` (draft, published, paused, closed), `published_at`, `expires_at` |
 | Moderation | `suspended_at`, `suspended_reason`. Set by platform staff; overrides `status` |
 
@@ -103,7 +116,8 @@ Primary key `(user_id, job_id)`. A candidate's bookmarks.
 ### `candidate_profile`
 
 Several per user: one for each kind of work. `title`, `summary`, `phone`, `city`, `experience_years`,
-`education`, `skills[]`, `languages[]`, `resume_file_id` (an uploaded PDF, see `file`) and `resume_url` (a
+`education`, `qualification` (free text), `skills[]`, `languages[]`, `work_history` (JSON list of
+`{role, company, start, end, details}`, dates as typed), `resume_file_id` (an uploaded PDF, see `file`) and `resume_url` (a
 link). Either counts as a resume for a job that requires one; the upload is shown first.
 
 ### `file`
@@ -113,9 +127,9 @@ One row per uploaded file: `owner_id`, `name` (as the person named it, shown onl
 them under `storage_key`, which is the row's id and never the typed name. Only PDFs up to 2 MB are
 accepted today.
 
-A row is created on every upload. Replacing or removing a profile's resume leaves the old row and file in
-place, because applications already sent point to it through their snapshot. Files go when the account
-is deleted.
+After a profile is saved or deleted, uploads that no profile and no application snapshot refers to are
+deleted, row and bytes (`dropUnusedFiles` in `lib/candidate-actions.ts`). One that was sent with an
+application stays until the account is deleted.
 
 ### `application`
 
@@ -133,7 +147,14 @@ Only the candidate can set `withdrawn`. Only the employer sets the others.
 ### `application_note`
 
 A recruiter's private note: `body`, `author_id`, `author_name` (kept so the note still reads well if the
-author's account is removed), `company_id` for scoping. Candidates never see notes.
+author's account is removed), `rating` (1 to 5, or null), `company_id` for scoping. Candidates never see
+notes or scores.
+
+### `interview`
+
+`starts_at`, `minutes`, `mode` (phone, video, in_person), `place` (address, link or who will call), `note`,
+`status` (proposed, accepted, declined, cancelled). The employer proposes and cancels; the candidate accepts
+or declines, and can change their mind until it starts. `company_id` is copied for scoping.
 
 ## Platform
 
@@ -150,6 +171,23 @@ off, the person opted out, or the send failed.
 ### `user_settings`
 
 One optional row per user: `email_notifications` (default true). No row means the defaults.
+
+### `job_alert`
+
+A saved search: `filters` (JSON, the fields of `AlertFilters`) and `label`, the same search in words. Unique
+on `(user_id, label)`. Matched by `lib/alerts.ts` with the same rules as the search page.
+
+### `ai_usage`
+
+One row for each resume read by the AI service. Counted over the last day to enforce the limits.
+
+### `user_suspension`
+
+One row while a person is blocked, with the `reason`. Removing the row unblocks them.
+
+### `support_request`
+
+A message from the Contact page: `subject`, `message`, `resolved_at` once staff have answered.
 
 ### `audit_log`
 

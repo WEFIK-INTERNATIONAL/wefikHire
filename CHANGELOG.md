@@ -4,9 +4,38 @@ What changed, newest first. Add an entry in the same change that ships the work.
 
 ## Unreleased
 
-Not yet committed at the time of writing.
-
 ### Added
+
+- **Fill a profile from a resume.** Choose a PDF and the form fills itself in: title, contact, experience,
+  education, skills, languages and work history. Check it, change anything, save; one tap undoes it. Off
+  until `ANTHROPIC_API_KEY` is set.
+- **For job seekers:** job alerts, “Jobs for you” with the reasons, interviews with accept, decline and a
+  calendar file, work history and qualification on profiles, sharing a job, name and password changes.
+- **For employers:** a company page with a logo, invitations for people without an account, applicant
+  search and ordering, moving many applicants at once with a message, scores, interviews, questions with a
+  list of answers, and a short set-up list for new companies.
+- **For staff:** numbers, messages from the Contact page, search for companies and people, and blocking a
+  person.
+- **Search:** experience, education, shift, area and PIN code, highest pay first, and filters you can remove
+  one by one.
+- **Pages:** kinds of work, companies hiring, how it works, help and safety, contact, privacy and terms, and
+  a page for when something breaks.
+
+### Changed
+
+- The candidate, employer and staff areas have tabs. On phones the header links sit behind a menu.
+- A resume that no profile or application uses is deleted at once, instead of when the account is deleted.
+- `fresher=1` in search links still works; new links use `experience=0`.
+
+### Fixed
+
+- Page links in search dropped any filter whose value was 1, such as “last 24 hours”.
+
+## 16 December 2026
+
+### `74e6d6a` Email, resume uploads, account tools, company suspension and insights
+
+#### Added
 
 - **Email.** Notifications are also sent by email, through any SMTP server named in `SMTP_URL`. With no
   `SMTP_URL`, nothing is sent and the site works as before. Development uses a mail catcher at
@@ -24,14 +53,14 @@ Not yet committed at the time of writing.
 - **Site icon and social image**, drawn from the wordmark.
 - **Automated checks** in `.github/workflows/ci.yml`.
 
-### Changed
+#### Changed
 
 - A job taken down by staff now answers "not found" on its own page and in `GET /api/v1/jobs/{slug}`.
   Before, both still showed the description, marked as closed.
 - A suspended company's careers page and jobs feed answer "not found".
 - Responses carry basic security headers.
 
-### Removed
+#### Removed
 
 - The default `favicon.ico` that came with the project template.
 

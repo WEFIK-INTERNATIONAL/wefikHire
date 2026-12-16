@@ -24,14 +24,16 @@ lightweight applicant tracking system and an embeddable hiring engine, on one jo
 - **Marketplace.** Home page, search with filters (place, type, pay, freshers, posted date), job pages,
   city pages, a careers page per company.
 - **Employers.** Company workspace and team with roles, one posting form for every kind of work,
-  screening questions, an applicant pipeline with notes, applicants as CSV, hiring insights, duplicate,
-  pause, close and automatic expiry.
-- **Candidates.** One account with several profiles, each with its own PDF resume; apply with the one
-  that fits, track and withdraw applications, save jobs. Applying is free.
+  screening questions, an applicant pipeline with matching, notes, scores, bulk moves and interviews,
+  applicants as CSV, hiring insights, a company page with a logo, team invitations.
+- **Candidates.** Upload a resume and AI fills in the profile, ready to check and change. Several profiles per
+  account, jobs that fit with the reasons, job alerts, interviews, and every application tracked. Applying is
+  free.
 - **Accounts.** Email confirmation, password reset, an email preference, download my data, delete my
   account.
 - **Trust.** Employer verification, a limit on open jobs for unverified employers, reporting a job, and an
-  admin console to review requests, take jobs down, suspend a company, and see what staff did.
+  staff area to review requests, take jobs down, suspend a company, block a person, answer messages, and see
+  what staff did.
 - **Notifications.** An in-app inbox for applicants, employers and staff, with a copy by email.
 - **Search engines.** JobPosting structured data that disappears when a job closes, canonical URLs,
   sitemap and robots.
@@ -61,7 +63,7 @@ sends show up at http://localhost:8025.
 ## Stack
 
 Next.js 16 (App Router, Cache Components) · TypeScript · Tailwind CSS 4 · PostgreSQL with Drizzle ORM ·
-Better Auth.
+Better Auth · Claude API for reading resumes (optional).
 
 ## Repository layout
 

@@ -81,7 +81,7 @@ Two lines on any website. No framework, no backend, no build step.
 <script src="https://hire.example.com/embed/v1/widget.js" defer></script>
 ```
 
-Each employer's Hire page shows this snippet with their own values filled in.
+Each employer's Company page (Hire, then the Company tab) shows this snippet with their own values filled in.
 
 | Attribute on the `div` | Values | Default |
 | --- | --- | --- |

@@ -36,6 +36,11 @@ from `db/seed.ts`:
 | Email | Create a new account. The confirmation email is at http://localhost:8025. Before clicking it, creating a company is refused; after, it works |
 | Password | "Forgot your password?" on the sign-in page. Use the emailed link once; a second use fails |
 | Resume | Candidate uploads a PDF on a profile and applies with it. The employer opens it from the applicant list. A third account opening the same `/files/<id>` gets "not found" |
+| Resume reading | With a key set, choose a PDF on a new profile. The fields fill in; change one; save. The change is kept. “Undo” empties the form again |
+| Alerts | Candidate searches with a filter and presses “Alert me about new ones”. Employer publishes a job that matches: one notification. Editing the job sends nothing |
+| Interview | Employer schedules one from the applicant card. The candidate accepts, and the employer sees “Confirmed” |
+| Invite | Owner adds an email with no account. The person signs up, confirms, and joins from `/employer` |
+| Block | Staff block a person: they are signed out and cannot sign in. Unblock restores them |
 | Account | Switch emails off on `/account`; a stage change then sends no email. "Download my data" returns a file. Delete a throwaway account by typing DELETE |
 | Verify | Employer requests verification. Admin approves. The badge appears |
 | Tenancy | Signed in as one company, open another company's `/employer/jobs/<id>`. It must say "not found" |
