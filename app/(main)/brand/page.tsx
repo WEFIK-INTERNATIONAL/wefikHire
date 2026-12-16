@@ -14,8 +14,9 @@ export default function BrandPage() {
         <p className={eyebrow}>Brand</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">wefikHire Brand Assets</h1>
         <p className="mt-3 max-w-xl text-base text-muted">
-          The Hi mark — a greeting between two people, in bold geometry. Free to use in editorial,
-          integration badges and partner placements. See usage notes below.
+          The Hi mark — two halves of one H, representing the worker and the employer who find each
+          other here. Two colours, one bold letterform. Free to use in editorial, integration badges
+          and partner placements. See usage notes below.
         </p>
       </div>
 
