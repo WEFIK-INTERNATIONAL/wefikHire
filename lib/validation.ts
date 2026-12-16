@@ -5,6 +5,7 @@ import {
   EDUCATION,
   EMPLOYMENT_TYPE,
   INDUSTRIES,
+  INTERVIEW_MODE,
   JOB_STATUS,
   MEMBER_ROLE,
   REPORT_REASON,
@@ -21,6 +22,7 @@ export type FormState = { error: string } | null;
 const DAY = 86_400_000;
 export const MAX_DEADLINE_DAYS = 90;
 export const MAX_QUESTIONS = 10;
+export const MAX_OPTIONS = 10;
 
 const required = (label: string, max: number) =>
   z
@@ -80,12 +82,22 @@ const questions = z.preprocess(
   parseJsonList,
   z
     .array(
-      z.object({
-        id: z.string().regex(/^[a-z0-9-]{1,40}$/),
-        label: required("Question", 200),
-        type: z.enum(["text", "yes_no"]),
-        required: z.boolean(),
-      }),
+      z
+        .object({
+          id: z.string().regex(/^[a-z0-9-]{1,40}$/),
+          label: required("Question", 200),
+          type: z.enum(["text", "yes_no", "choice"]),
+          required: z.boolean(),
+          options: z
+            .array(z.string().trim().max(100, "That answer is too long"))
+            .transform((options) => [...new Set(options.filter(Boolean))])
+            .optional(),
+        })
+        .transform(({ options, ...question }) => (question.type === "choice" ? { ...question, options: options ?? [] } : question))
+        .refine(
+          (question) => !("options" in question) || (question.options.length >= 2 && question.options.length <= MAX_OPTIONS),
+          `A question with answers to choose from needs at least two answers, and at most ${MAX_OPTIONS}`,
+        ),
       "Screening questions are invalid",
     )
     .max(MAX_QUESTIONS, `You can ask up to ${MAX_QUESTIONS} questions`),
@@ -217,7 +229,34 @@ export const memberInput = z.object({
   role: z.enum(keys(MEMBER_ROLE), "Choose a valid role").exclude(["owner"]),
 });
 
-export const noteInput = z.object({ body: required("Note", 2000) });
+export const noteInput = z.object({
+  body: required("Note", 2000),
+  rating: z.enum(["", "1", "2", "3", "4", "5"]).optional().transform((value) => (value ? Number(value) : null)),
+});
+
+export const MAX_INTERVIEW_DAYS = 180;
+
+/** An interview to propose. The browser sends a local date and time, which is read as Indian time. */
+export const interviewInput = z
+  .object({
+    startsAt: z
+      .string("Choose a date and time")
+      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "Choose a date and time")
+      .transform((value) => new Date(`${value}:00+05:30`))
+      .refine((date) => !Number.isNaN(date.getTime()), "Choose a date and time")
+      .refine((date) => date.getTime() > Date.now(), "The interview must be in the future")
+      .refine((date) => date.getTime() < Date.now() + MAX_INTERVIEW_DAYS * DAY, "That date is too far away"),
+    minutes: int("Length", 10, 480),
+    mode: oneOf(INTERVIEW_MODE, "interview type"),
+    place: required("Place, link or phone details", 300),
+    note: optional(1000),
+  })
+  .refine((value) => value.mode !== "video" || isHttpUrl(value.place), "Paste the meeting link, starting with https://");
+
+export const supportInput = z.object({
+  subject: required("Subject", 120),
+  message: required("Message", 3000).min(10, "Tell us a little more"),
+});
 
 export const isUuid = (value: unknown): value is string => z.uuid().safeParse(value).success;
 

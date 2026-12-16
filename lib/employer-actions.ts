@@ -3,6 +3,7 @@
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 import {
   application,
@@ -13,6 +14,7 @@ import {
   user as userTable,
   verificationRequest,
 } from "@/db/schema";
+import { sendJobAlerts } from "@/lib/alerts";
 import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
@@ -100,6 +102,10 @@ export async function saveJob(
     }
   }
 
+  // Alerts go out once, when a job is first published; edits and reopening stay quiet.
+  const [before] = jobId
+    ? await db.select({ publishedAt: job.publishedAt }).from(job).where(and(eq(job.id, jobId), eq(job.companyId, employer.id))).limit(1)
+    : [];
   const values = { ...input, expiresAt: deadline };
   const saved = jobId
     ? await db
@@ -126,6 +132,7 @@ export async function saveJob(
 
   updateTag("jobs");
   updateTag(`job:${saved[0].slug}`);
+  if (publishing && !before?.publishedAt) after(() => sendJobAlerts(saved[0].id));
   redirect(`/employer/jobs/${saved[0].id}`);
 }
 

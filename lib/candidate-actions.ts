@@ -1,11 +1,12 @@
 "use server";
 
-import { and, eq, gt, isNull, notInArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { aiUsage, application, candidateProfile, file, job, jobReport, notification, savedJob } from "@/db/schema";
+import { aiUsage, application, candidateProfile, file, interview, job, jobAlert, jobReport, notification, savedJob } from "@/db/schema";
+import { alertLabel, cleanAlert } from "@/lib/alert-filters";
 import { db } from "@/lib/db";
-import { MAX_RESUME_BYTES, safeNext } from "@/lib/format";
+import { MAX_RESUME_BYTES, formatDateTime, safeNext } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { type ProfileDraft, aiConfigured, readResumePdf } from "@/lib/resume-ai";
@@ -118,7 +119,7 @@ export async function saveProfile(
     await db.insert(candidateProfile).values({ ...values, userId: user.id });
   }
   // After creating a profile from a job page, go back to that job to finish applying.
-  redirect(safeNext(formData.get("next"), "/candidate"));
+  redirect(safeNext(formData.get("next"), "/candidate/profiles"));
 }
 
 export async function deleteProfile(profileId: string) {
@@ -128,7 +129,7 @@ export async function deleteProfile(profileId: string) {
   await db
     .delete(candidateProfile)
     .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)));
-  redirect("/candidate");
+  redirect("/candidate/profiles");
 }
 
 export async function applyToJob(jobId: string, _: FormState, formData: FormData): Promise<FormState> {
@@ -249,6 +250,63 @@ export async function toggleSavedJob(jobId: string) {
     const [exists] = await db.select({ id: job.id }).from(job).where(eq(job.id, jobId)).limit(1);
     if (exists) await db.insert(savedJob).values({ userId: user.id, jobId }).onConflictDoNothing();
   }
+  refresh();
+}
+
+/** Accept or decline an interview. The person can change their mind until it starts. */
+export async function respondToInterview(interviewId: string, formData: FormData) {
+  const user = await requireUser("/candidate");
+  const response = formData.get("response");
+  if (!isUuid(interviewId) || (response !== "accepted" && response !== "declined")) return;
+
+  const mine = db
+    .select({ id: application.id })
+    .from(application)
+    .where(and(eq(application.userId, user.id), ne(application.stage, "withdrawn")));
+  const [updated] = await db
+    .update(interview)
+    .set({ status: response })
+    .where(
+      and(
+        eq(interview.id, interviewId),
+        inArray(interview.applicationId, mine),
+        ne(interview.status, "cancelled"),
+        ne(interview.status, response), // pressing twice is not news
+        gt(interview.startsAt, sql`now()`),
+      ),
+    )
+    .returning({ companyId: interview.companyId, applicationId: interview.applicationId, startsAt: interview.startsAt });
+
+  if (updated) {
+    const [sent] = await db.select({ jobId: application.jobId }).from(application).where(eq(application.id, updated.applicationId)).limit(1);
+    await notifyCompany(updated.companyId, {
+      title: response === "accepted" ? `${user.name} confirmed the interview` : `${user.name} cannot make the interview`,
+      body: formatDateTime(updated.startsAt),
+      href: sent ? `/employer/jobs/${sent.jobId}` : "/employer/interviews",
+    });
+  }
+  refresh();
+}
+
+const MAX_ALERTS = 10;
+
+/** Save the current search, so new jobs that match it reach this person. */
+export async function saveAlert(formData: FormData) {
+  const raw = Object.fromEntries(formData);
+  const filters = cleanAlert(raw);
+  const query = new URLSearchParams(Object.entries(filters).map(([name, value]) => [name, String(value)]));
+  const user = await requireUser(`/jobs?${query}`);
+  if (Object.keys(filters).length === 0) redirect("/jobs"); // an alert for every job would only be noise
+
+  if ((await db.$count(jobAlert, eq(jobAlert.userId, user.id))) >= MAX_ALERTS) redirect("/candidate/alerts?full=1");
+  await db.insert(jobAlert).values({ userId: user.id, label: alertLabel(filters), filters }).onConflictDoNothing();
+  redirect("/candidate/alerts?saved=1");
+}
+
+export async function deleteAlert(alertId: string) {
+  const user = await requireUser("/candidate/alerts");
+  if (!isUuid(alertId)) return;
+  await db.delete(jobAlert).where(and(eq(jobAlert.id, alertId), eq(jobAlert.userId, user.id)));
   refresh();
 }
 

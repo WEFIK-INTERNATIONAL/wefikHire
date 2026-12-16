@@ -1,8 +1,8 @@
-import { and, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { company, job } from "@/db/schema";
 import { db } from "@/lib/db";
-import { EMPLOYMENT_TYPE, INDUSTRIES, WORK_ARRANGEMENT, WORK_CATEGORY } from "@/lib/taxonomy";
+import { EDUCATION, EMPLOYMENT_TYPE, INDUSTRIES, SHIFT, WORK_ARRANGEMENT, WORK_CATEGORY, keys, known } from "@/lib/taxonomy";
 
 export const PAGE_SIZE = 20;
 
@@ -38,10 +38,13 @@ const listing = {
   salaryPeriod: job.salaryPeriod,
   salaryPublic: job.salaryPublic,
   experienceMin: job.experienceMin,
+  education: job.education,
+  skills: job.skills,
   vacancies: job.vacancies,
   publishedAt: job.publishedAt,
   companyName: company.name,
   companySlug: company.slug,
+  companyLogo: company.logoKey,
   verification: company.verification,
 };
 
@@ -49,6 +52,7 @@ export type JobListing = Awaited<ReturnType<typeof searchJobs>>["jobs"][number];
 
 export type JobFilters = {
   q?: string;
+  /** A city, an area within one, or a 6-digit PIN code. */
   city?: string;
   /** URL form of a city, used by the /jobs/in/[city] landing pages. */
   citySlug?: string;
@@ -59,18 +63,64 @@ export type JobFilters = {
   company?: string;
   /** Pay of at least this many rupees a month, compared on an approximate monthly figure. */
   minPay?: number;
-  /** Only jobs that need no experience. */
-  fresher?: boolean;
+  /** The years of experience a person has: jobs asking for more are left out. 0 means fresher. */
+  experience?: number;
+  /** The education a person has: jobs asking for more are left out. */
+  education?: string;
+  shift?: string;
   /** Only jobs posted within this many days. */
   postedWithin?: number;
+  /** Newest first unless "pay", which puts the best public pay first. */
+  sort?: string;
   page?: number;
 };
 
-// Filters arrive from the URL. Unknown enum values are dropped instead of reaching Postgres.
-const known = <T extends object>(labels: T, value?: string) =>
-  value && value in labels ? (value as keyof T & string) : undefined;
-
 const likePattern = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * The rules a set of filters stands for. Shared by search and by job alerts, so an alert finds exactly
+ * what the same search would. Filters come from the URL: unknown values are dropped before Postgres.
+ * Queries using this must join `company`.
+ */
+export function jobConditions(filters: JobFilters) {
+  const q = filters.q?.trim().slice(0, 100);
+  const place = filters.city?.trim().slice(0, 80);
+  const type = known(EMPLOYMENT_TYPE, filters.type);
+  const arrangement = known(WORK_ARRANGEMENT, filters.arrangement);
+  const category = known(WORK_CATEGORY, filters.category);
+  const shift = known(SHIFT, filters.shift);
+  const education = known(EDUCATION, filters.education);
+  const industry = INDUSTRIES.find((name) => name === filters.industry);
+  const minPay = filters.minPay && filters.minPay > 0 ? Math.min(Math.trunc(filters.minPay), 10_000_000) : undefined;
+  const postedWithin = filters.postedWithin && filters.postedWithin > 0 ? Math.min(Math.trunc(filters.postedWithin), 90) : undefined;
+  const experience = filters.experience != null && filters.experience >= 0 ? Math.min(Math.trunc(filters.experience), 60) : undefined;
+
+  return and(
+    isLive,
+    q
+      ? or(
+          // Same expression as job_search_idx so Postgres can use the GIN index.
+          sql`to_tsvector('english', ${job.title} || ' ' || ${job.description}) @@ websearch_to_tsquery('english', ${q})`,
+          ilike(job.title, likePattern(q)),
+          ilike(company.name, likePattern(q)),
+        )
+      : undefined,
+    place ? or(sql`lower(${job.city}) = lower(${place})`, eq(job.pincode, place), ilike(job.area, likePattern(place))) : undefined,
+    filters.citySlug ? sql`${citySlug} = ${filters.citySlug.slice(0, 80)}` : undefined,
+    type && eq(job.employmentType, type),
+    arrangement && eq(job.workArrangement, arrangement),
+    category && eq(job.workCategory, category),
+    industry && eq(job.industry, industry),
+    shift && eq(job.shift, shift),
+    // EDUCATION lists its levels lowest first, so everything up to the person's own level is within reach.
+    education && inArray(job.education, keys(EDUCATION).slice(0, keys(EDUCATION).indexOf(education) + 1)),
+    filters.company ? eq(company.slug, filters.company) : undefined,
+    // Private pay is never used to match, or the filter would reveal it.
+    minPay ? and(eq(job.salaryPublic, true), gte(monthlyPay, minPay)) : undefined,
+    experience != null ? lte(job.experienceMin, experience) : undefined,
+    postedWithin ? sql`${job.publishedAt} > now() - make_interval(days => ${postedWithin})` : undefined,
+  );
+}
 
 export async function searchJobs(filters: JobFilters = {}) {
   "use cache";
@@ -78,44 +128,16 @@ export async function searchJobs(filters: JobFilters = {}) {
   cacheTag("jobs");
 
   const page = Math.min(Math.max(1, Math.trunc(filters.page ?? 1) || 1), 500);
-  const q = filters.q?.trim().slice(0, 100);
-  const city = filters.city?.trim().slice(0, 80);
-  const type = known(EMPLOYMENT_TYPE, filters.type);
-  const arrangement = known(WORK_ARRANGEMENT, filters.arrangement);
-  const category = known(WORK_CATEGORY, filters.category);
-  const industry = INDUSTRIES.find((name) => name === filters.industry);
-  const minPay = filters.minPay && filters.minPay > 0 ? Math.min(Math.trunc(filters.minPay), 10_000_000) : undefined;
-  const postedWithin = filters.postedWithin && filters.postedWithin > 0 ? Math.min(Math.trunc(filters.postedWithin), 90) : undefined;
-
   const rows = await db
     .select(listing)
     .from(job)
     .innerJoin(company, eq(company.id, job.companyId))
-    .where(
-      and(
-        isLive,
-        q
-          ? or(
-              // Same expression as job_search_idx so Postgres can use the GIN index.
-              sql`to_tsvector('english', ${job.title} || ' ' || ${job.description}) @@ websearch_to_tsquery('english', ${q})`,
-              ilike(job.title, likePattern(q)),
-              ilike(company.name, likePattern(q)),
-            )
-          : undefined,
-        city ? sql`lower(${job.city}) = lower(${city})` : undefined,
-        filters.citySlug ? sql`${citySlug} = ${filters.citySlug.slice(0, 80)}` : undefined,
-        type && eq(job.employmentType, type),
-        arrangement && eq(job.workArrangement, arrangement),
-        category && eq(job.workCategory, category),
-        industry && eq(job.industry, industry),
-        filters.company ? eq(company.slug, filters.company) : undefined,
-        // Private pay is never used to match, or the filter would reveal it.
-        minPay ? and(eq(job.salaryPublic, true), gte(monthlyPay, minPay)) : undefined,
-        filters.fresher ? eq(job.experienceMin, 0) : undefined,
-        postedWithin ? sql`${job.publishedAt} > now() - make_interval(days => ${postedWithin})` : undefined,
-      ),
+    .where(jobConditions(filters))
+    .orderBy(
+      // Jobs with private pay sort as if they had none, so their place in the list gives nothing away.
+      ...(filters.sort === "pay" ? [sql`case when ${job.salaryPublic} then ${monthlyPay} end desc nulls last`] : []),
+      desc(job.publishedAt),
     )
-    .orderBy(desc(job.publishedAt))
     .limit(PAGE_SIZE + 1)
     .offset((page - 1) * PAGE_SIZE);
 

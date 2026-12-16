@@ -2,8 +2,9 @@
 
 import { createAuthClient } from "better-auth/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { button, input, link } from "./styles";
+import { button, buttonQuiet, input, link } from "./styles";
 import { Field } from "./ui";
 
 const authClient = createAuthClient();
@@ -83,6 +84,95 @@ export function ResetPasswordForm({ token }: { token: string }) {
         {error}
       </p>
       <button type="submit" disabled={pending} className={`${button} w-full`}>
+        {pending ? "Please wait…" : "Change password"}
+      </button>
+    </form>
+  );
+}
+
+type Result = { error?: { message?: string } | null };
+
+/** Runs one account change and reports how it went. The request goes to the sign-in service, so its rate limits apply. */
+function useAccountChange(success: string) {
+  const [state, setState] = useState<{ pending?: boolean; error?: string; done?: string }>({});
+  const router = useRouter();
+  async function run(change: () => Promise<Result>, form?: HTMLFormElement) {
+    setState({ pending: true });
+    const result = await change().catch((): Result => ({ error: {} }));
+    if (result.error) return setState({ error: result.error.message ?? "Something went wrong. Please try again." });
+    form?.reset();
+    setState({ done: success });
+    router.refresh();
+  }
+  return { ...state, run };
+}
+
+function Outcome({ error, done }: { error?: string; done?: string }) {
+  return (
+    <>
+      <p role="alert" className={errorBox}>
+        {error}
+      </p>
+      <p role="status" className="text-sm font-medium text-brand empty:hidden">
+        {done}
+      </p>
+    </>
+  );
+}
+
+/** Change the name employers and team members see. Applications already sent keep the old one. */
+export function NameForm({ name }: { name: string }) {
+  const { run, pending, ...outcome } = useAccountChange("Your name is saved.");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const next = String(new FormData(event.currentTarget).get("name")).trim();
+        void run(() => authClient.updateUser({ name: next }));
+      }}
+      className="space-y-4"
+    >
+      <Field label="Your name">
+        {/* The pattern needs one visible character, so a name of only spaces is refused. */}
+        <input name="name" required maxLength={80} pattern=".*\S.*" title="Enter your name" autoComplete="name" defaultValue={name} className={input} />
+      </Field>
+      <Outcome {...outcome} />
+      <button type="submit" disabled={pending} className={buttonQuiet}>
+        {pending ? "Please wait…" : "Save name"}
+      </button>
+    </form>
+  );
+}
+
+/** Change the password while signed in. Every other device is signed out. */
+export function ChangePasswordForm() {
+  const { run, pending, ...outcome } = useAccountChange("Your password is changed. Other devices are signed out.");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const data = new FormData(form);
+        void run(
+          () =>
+            authClient.changePassword({
+              currentPassword: String(data.get("current")),
+              newPassword: String(data.get("password")),
+              revokeOtherSessions: true,
+            }),
+          form,
+        );
+      }}
+      className="space-y-4"
+    >
+      <Field label="Current password">
+        <input name="current" type="password" required maxLength={128} autoComplete="current-password" className={input} />
+      </Field>
+      <Field label="New password" hint="At least 8 characters.">
+        <input name="password" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className={input} />
+      </Field>
+      <Outcome {...outcome} />
+      <button type="submit" disabled={pending} className={buttonQuiet}>
         {pending ? "Please wait…" : "Change password"}
       </button>
     </form>

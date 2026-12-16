@@ -50,6 +50,18 @@ export const formatDate = (date: Date) =>
     timeZone: "Asia/Kolkata",
   });
 
+/** "Sun, 20 Dec 2026, 3:00 pm", always in Indian time. */
+export const formatDateTime = (date: Date) =>
+  date.toLocaleString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
+
 /**
  * Rows to CSV text for spreadsheets. A cell that begins like a formula (= + - @) gets a leading
  * apostrophe, so a spreadsheet shows it as text and never runs it.

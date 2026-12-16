@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Loading from "@/app/loading";
 import { ActionForm } from "@/components/action-form";
+import { ChangePasswordForm, NameForm } from "@/components/password-forms";
 import { buttonQuiet, card, input } from "@/components/styles";
 import { Badge, Field, PageHeading } from "@/components/ui";
 import { userSettings } from "@/db/schema";
@@ -66,6 +67,13 @@ async function Content({ searchParams }: PageProps<"/account">) {
             </button>
           </form>
         </div>
+      </section>
+
+      <section className={`${card} p-5 sm:p-6`}>
+        <h2 className="mb-4 text-xl font-semibold">Name and password</h2>
+        <NameForm name={user.name} />
+        <div className="my-6 border-t border-border" />
+        <ChangePasswordForm />
       </section>
 
       <section className={`${card} p-5 sm:p-6`}>

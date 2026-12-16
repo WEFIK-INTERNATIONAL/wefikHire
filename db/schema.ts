@@ -439,7 +439,7 @@ export type AlertFilters = {
   category?: string;
   industry?: string;
   minPay?: number;
-  fresher?: boolean;
+  experience?: number;
 };
 
 /** One row per resume read by the AI service. Counted to keep the bill within limits. */

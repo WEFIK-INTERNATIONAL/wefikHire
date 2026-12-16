@@ -23,6 +23,7 @@
   --danger: #b3261e;
   --warn: #7a4d00;
   --warn-soft: #fbefc9;
+  --logo: #ffffff; /* behind company logos, which are drawn for white paper: the same in both themes */
 }
 
 [data-theme="dark"] {
@@ -60,6 +61,7 @@
   --color-danger: var(--danger);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
+  --color-logo: var(--logo);
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-host), var(--font-inter), ui-sans-serif, system-ui, sans-serif;

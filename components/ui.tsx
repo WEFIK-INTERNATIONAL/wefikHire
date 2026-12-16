@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatSalary } from "@/lib/format";
@@ -60,8 +61,16 @@ export function VerifiedBadge({ level }: { level: keyof typeof VERIFICATION }) {
   );
 }
 
-/** A company's initial in a tinted tile. Stands in for a logo until companies can upload one. */
-export function CompanyAvatar({ name, size = "size-11 text-lg" }: { name: string; size?: string }) {
+/** A company's logo, or its initial in a tinted tile when it has none. Decoration: the name is always beside it. */
+export function CompanyAvatar({ name, logo, size = "size-11 text-lg" }: { name: string; logo?: string | null; size?: string }) {
+  if (logo) {
+    return (
+      <span className={`relative block shrink-0 overflow-hidden rounded-xl border border-border bg-logo ${size}`}>
+        {/* Already small, and served with a year-long cache, so the image optimiser is skipped. */}
+        <Image src={`/logos/${logo}`} alt="" fill unoptimized sizes="64px" className="object-contain" />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"
@@ -81,6 +90,15 @@ export function PageHeading({ title, children }: { title: string; children?: Rea
   );
 }
 
+/** A short good-news line at the top of a page, after a redirect. */
+export function Notice({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="mb-6 rounded-xl bg-brand-soft px-4 py-3 font-medium text-brand">
+      {children}
+    </p>
+  );
+}
+
 export function EmptyState({ children }: { children: ReactNode }) {
   return (
     <div className="rounded-2xl border border-dashed border-border bg-subtle/50 px-6 py-10 text-center text-muted">
@@ -89,11 +107,12 @@ export function EmptyState({ children }: { children: ReactNode }) {
   );
 }
 
-export function JobCard({ job }: { job: JobListing }) {
+/** `reasons` says why this job is suggested, in words from matchProfile. */
+export function JobCard({ job, reasons }: { job: JobListing; reasons?: string[] }) {
   const salary = formatSalary(job);
   return (
     <li className={`${card} ${cardHover} relative flex gap-4 p-5`}>
-      <CompanyAvatar name={job.companyName} />
+      <CompanyAvatar name={job.companyName} logo={job.companyLogo} />
       <div className="min-w-0 flex-1">
         <h3 className="text-lg font-semibold leading-snug">
           {/* The stretched link makes the whole card one target while keeping a single link for screen readers. */}
@@ -114,6 +133,12 @@ export function JobCard({ job }: { job: JobListing }) {
           <Badge>{EMPLOYMENT_TYPE[job.employmentType]}</Badge>
         </p>
         {salary && <p className="mt-3 font-semibold tabular-nums">{salary}</p>}
+        {reasons && reasons.length > 0 && (
+          <p className="mt-3 flex items-start gap-1.5 border-t border-border pt-3 text-sm text-brand">
+            <Icon name="check" className="mt-0.5 size-4" />
+            {reasons.join(" · ")}
+          </p>
+        )}
       </div>
     </li>
   );

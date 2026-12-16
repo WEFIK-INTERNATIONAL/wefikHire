@@ -164,3 +164,7 @@ type Labels = Record<string, string>;
 /** Enum values as the non-empty tuple that pgEnum and z.enum expect. */
 export const keys = <T extends Labels>(labels: T) =>
   Object.keys(labels) as [keyof T & string, ...(keyof T & string)[]];
+
+/** A value from a URL or form, if it is one of the listed keys. Anything else is dropped. */
+export const known = <T extends Labels>(labels: T, value?: string) =>
+  value && Object.hasOwn(labels, value) ? (value as keyof T & string) : undefined;

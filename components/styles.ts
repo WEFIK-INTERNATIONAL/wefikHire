@@ -18,5 +18,8 @@ export const card = "rounded-2xl border border-border bg-card shadow-card";
 /** Add to a card that is itself a link target: it lifts slightly on hover and focus. */
 export const cardHover = `hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-lift focus-within:border-brand/60 ${motion}`;
 
+/** A quiet action that undoes or removes something. */
+export const buttonDanger = `inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-danger hover:bg-danger/10 ${motion} ${focus}`;
+
 /** Small uppercase label above a heading. */
 export const eyebrow = "text-xs font-semibold uppercase tracking-[0.14em] text-brand";

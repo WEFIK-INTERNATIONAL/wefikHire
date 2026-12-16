@@ -28,6 +28,15 @@ export const deleteFile = (key: string) => rm(/*turbopackIgnore: true*/ locate(k
 export const isPdf = (bytes: Uint8Array) =>
   bytes.length > 5 && String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-";
 
+/** The type of a logo, read from its first bytes, or null. SVG is refused: it can carry scripts. */
+export function imageType(bytes: Uint8Array) {
+  const start = Buffer.from(bytes.subarray(0, 12)).toString("latin1");
+  if (start.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (start.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (start.startsWith("RIFF") && start.slice(8) === "WEBP") return "image/webp";
+  return null;
+}
+
 /** A download name with only safe characters, always ending in .pdf. */
 export const safeFileName = (name: string) =>
   `${
