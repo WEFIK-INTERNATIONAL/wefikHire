@@ -5,9 +5,10 @@ What changed, newest first. Add an entry in the same change that ships the work.
 ## Unreleased
 
 ### Added
-- **Hi mark** — original logo mark for wefikHire: an asymmetric H with a rising tapered crossbar and
-  floating dot that reads as "Hi". Three SVG variants (light, dark, mono) and 15 PNG sizes
-  (32–512 px × 3 variants) in `public/brand/`.
+- **Hi mark** — original logo mark for wefikHire: two interlocking pieces form an H letterform, one
+  per side of the hire — worker (left, deep green) and employer (right, olive on light; pale + lime
+  on dark). Each upright has a quarter-circle arch on its outer corner. Three SVG variants
+  (light, dark, mono) and 15 PNG sizes (32–512 px × 3 variants) in `public/brand/`.
 - **Brand asset library** at `/brand` — public page to preview and download all logo files.
 - Updated browser favicon (`app/icon.svg`) and iOS home-screen icon (`app/apple-icon.tsx`) to the
   Hi mark.
