@@ -4,14 +4,12 @@ What changed, newest first. Add an entry in the same change that ships the work.
 
 ## Unreleased
 
-### Added
-- **Hi mark** — original logo mark for wefikHire: two interlocking pieces form an H letterform, one
-  per side of the hire — worker (left, deep green) and employer (right, olive on light; pale + lime
-  on dark). Each upright has a quarter-circle arch on its outer corner. Three SVG variants
-  (light, dark, mono) and 15 PNG sizes (32–512 px × 3 variants) in `public/brand/`.
-- **Brand asset library** at `/brand` — public page to preview and download all logo files.
-- Updated browser favicon (`app/icon.svg`) and iOS home-screen icon (`app/apple-icon.tsx`) to the
-  Hi mark.
+### Changed
+- **Open Door mark** — new brand identity for wefikHire: an arch gateway with flared legs and a
+  lintel crossbar, communicating a threshold and new start through evenodd negative space. Three
+  SVG variants (light `#121f04`, dark `#a3e635`, mono `#000000`) in `public/brand/`. PNG sizes
+  32–512 px × 3 variants. Browser favicon (`app/icon.svg`) updated to the arch on a deep green
+  rounded-square tile. Brand page copy updated at `/brand`.
 
 ### Added
 
