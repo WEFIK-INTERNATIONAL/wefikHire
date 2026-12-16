@@ -132,9 +132,16 @@ Icons are the single line set above; emoji are never used as icons.
 its own copy of the light and dark colours and uses the visitor's system font. Keep its values in step
 with the table above.
 
+The site icon and social image ([app/icon.svg](app/icon.svg), [app/apple-icon.tsx](app/apple-icon.tsx),
+[app/opengraph-image.tsx](app/opengraph-image.tsx)) are images, not pages, so they cannot read the tokens
+either. They carry their own copies of `deep`, `lime` and `paper`. These and the widget are the only
+places where colour values are written out.
+
 ## Decisions still open
 
 1. **Logo.** The header uses a "w" tile and a wordmark as a placeholder. Replace it with the real mark.
 2. **Brand font.** If WEFIK's PP Neue Montreal licence covers this product, swap it in for Host Grotesk in
    [app/layout.tsx](app/layout.tsx) with `next/font/local`. Nothing else needs to change.
-3. **Favicon and social image.** Still the framework defaults.
+3. **Favicon and social image.** `app/icon.svg`, `app/apple-icon.tsx` and `app/opengraph-image.tsx` now
+   draw the placeholder "w" tile and wordmark in the brand colours. Replace all three when the real logo
+   exists.

@@ -10,21 +10,25 @@ with gaps listed. **Not started** has no code.
 
 ## Where things stand
 
-The marketplace, the employer pipeline, candidate profiles, the admin console, in-app notifications, the
-embed widget and the WordPress plugin all work locally. Nothing is deployed. Nothing that needs an outside
-account (payments, email, SMS, file storage, custom domains) is built; each has a prepared hook point
-described below and in [DEPLOYMENT.md](DEPLOYMENT.md).
+The marketplace, the employer pipeline, candidate profiles with resume upload, the admin console, in-app
+and email notifications, email confirmation, password reset, the account page, the embed widget and the
+WordPress plugin all work locally. Nothing is deployed.
+
+Two things work locally through stand-ins that a real service must replace before launch: email goes to
+whatever SMTP server `SMTP_URL` names (a mail catcher in development), and uploads are written to a folder
+on the server's disk. Nothing else that needs an outside account (payments, SMS, object storage, custom
+domains) is built; each has a prepared hook point described below and in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Do next, in this order
 
 1. **Deploy** to a staging address. Everything below builds on a live environment. See
    [DEPLOYMENT.md](DEPLOYMENT.md).
-2. **Email delivery** for the notifications that already exist in the database (new applicant, stage
-   change, verification result). Smallest step to a product employers can rely on.
-3. **Email verification and password reset.** Needs email delivery. Sign-up currently trusts the email
-   typed.
-4. **Resume upload.** Needs file storage. Profiles hold a link today.
-5. **Payments and job credits.** Needs a payment gateway account.
+2. **Connect a real email service** by setting `SMTP_URL` and `MAIL_FROM`. No code change. Until they are
+   set, no email is sent and nobody is asked to confirm their email.
+3. **Object storage for uploads.** Resumes are saved to a folder on the server, which is lost on hosts
+   without a permanent disk. Replace the three functions in `lib/storage.ts`; nothing else changes.
+4. **Payments and job credits.** Needs a payment gateway account.
+5. **Phone sign-in by OTP.** Needs an SMS provider. Most job seekers here have a phone before an email.
 6. **Phase 0 validation**, in parallel with all of the above: interview 15–20 small employers and 20–30
    job seekers, and test the ₹20/₹50/₹100 prices. Not a coding task, and not done.
 
@@ -33,29 +37,33 @@ described below and in [DEPLOYMENT.md](DEPLOYMENT.md).
 | Feature | Status | Where | Left to do / needs |
 | --- | --- | --- | --- |
 | Public job marketplace (home, search, job page) | Done | `app/page.tsx`, `app/(main)/jobs/` | |
-| Search and filters | Partly | `lib/jobs.ts` `searchJobs` | Has keyword, city, type, arrangement, category, industry. Missing: salary range, experience, education, shift, benefits, posted date, radius and PIN search |
+| Search and filters | Partly | `lib/jobs.ts` `searchJobs` | Has keyword, city, type, arrangement, category, industry, minimum monthly pay, freshers, posted date. Missing: education, shift, benefits, radius and PIN search |
 | Employer sign-up and company profile | Done | `app/(main)/employer/page.tsx` | Company logo and branding need file storage |
-| Candidate sign-up | Done | `app/(main)/sign-up/` | Email and phone verification need email and SMS providers |
+| Candidate sign-up | Done | `app/(main)/sign-up/` | Phone verification needs an SMS provider |
+| Email confirmation | Done | `lib/auth.ts`, `components/verify-banner.tsx` | Asked for only when email is switched on. Signing in never needs it; creating a company, publishing a job and joining a team do |
+| Password reset | Done | `app/(main)/forgot-password/`, `app/(main)/reset-password/` | |
+| Account page | Done | `app/(main)/account/` | Email preference, download my data, delete my account. Changing name, email or password from this page is not built |
 | Several profiles per candidate | Done | `app/(main)/candidate/` | Visibility controls and searchable profiles are not built |
-| Resumes | Partly | `candidate_profile.resume_url` | A link only. Upload, resume builder and parsing need file storage |
+| Resumes | Partly | `lib/storage.ts`, `app/files/[id]/` | PDF upload up to 2 MB, or a link. Files sit on the server's disk: object storage is needed before a serverless deploy. No virus scan, resume builder or parsing |
 | Universal job-posting form | Done | `components/job-form.tsx` | Interview method, joining date, several locations per job, walk-in slots |
 | Screening questions | Done | `components/question-builder.tsx` | Text and yes/no. Multiple choice and file answers are not built |
 | Quick apply | Done | `lib/candidate-actions.ts` `applyToJob` | |
 | Application tracking for candidates | Done | `app/(main)/candidate/page.tsx` | |
-| Saved jobs | Done | `saved_job` table, job page, candidate page | Job alerts need email |
+| Saved jobs | Done | `saved_job` table, job page, candidate page | Job alerts are not built |
 | Applicant pipeline | Done | `app/(main)/employer/jobs/[id]/page.tsx` | Fixed stages. Custom stages per job type are Phase 3 |
+| Applicants as CSV | Done | `app/(main)/employer/jobs/[id]/export/` | One job at a time. The file has no resume links |
 | Team notes on applicants | Done | same page, `application_note` | |
 | Duplicate a job | Done | `duplicateJob` | Named templates are not built |
 | Job pause, close, expiry | Done | status field + `expires_at` | |
-| Team members and roles | Partly | `app/(main)/employer/team/page.tsx` | Add by email of an existing account. Email invitations need email. One company per user |
-| Employer verification | Done | `app/(main)/employer/verification/`, `app/(main)/admin/` | Document upload needs file storage. Company-domain email check needs email |
+| Team members and roles | Partly | `app/(main)/employer/team/page.tsx` | Add by email of an existing, confirmed account. Invitations for people without an account are not built. One company per user |
+| Employer verification | Done | `app/(main)/employer/verification/`, `app/(main)/admin/` | Proof is a link; document upload can reuse `lib/storage.ts`. Company-domain email check is not built |
 | Posting limit for unverified employers | Done | `saveJob`, 3 open jobs | |
 | Report a job | Done | `app/(main)/jobs/[slug]/report/` | |
-| Admin moderation | Partly | `app/(main)/admin/page.tsx` | Has verification queue, report queue, take down, restore, set level. Missing: suspend a company or user, audit log, search, duplicate-job detection |
+| Admin moderation | Partly | `app/(main)/admin/page.tsx` | Has verification queue, report queue, take down, restore, set level, suspend and restore a company (with a reason), staff activity log. Missing: suspend a user, search, duplicate-job detection |
 | In-app notifications | Done | `lib/notifications.ts`, `app/(main)/notifications/` | |
-| Email notifications | Not started | hook: `notification` table as outbox | Needs an email provider |
+| Email notifications | Done | `lib/notifications.ts`, `lib/mailer.ts` | Plain text, sent once after the action. A failed send is not retried (`notification.emailed_at` stays empty). No digest. The off switch is on the account page, not in the email |
 | Payments and job credits | Not started | | Needs a payment gateway (UPI and subscriptions) |
-| Mobile-first interface | Done | all pages | Checked at phone width on the home page and widget only |
+| Mobile-first interface | Done | all pages | Checked at phone width on the home page, widget, employer dashboard, insights and account pages |
 
 ## Phase 2: career infrastructure
 
@@ -88,7 +96,7 @@ described below and in [DEPLOYMENT.md](DEPLOYMENT.md).
 | Resume parsing | Not started | Needs file storage and a parser |
 | Offer letters | Not started | |
 | Email templates | Not started | Needs email |
-| Hiring analytics | Not started | Counts per stage are easy from `application`; views need event tracking |
+| Hiring analytics | Partly | `app/(main)/employer/insights/`: totals, applicants per stage, per job, time to first applicant. Views and sources need event tracking |
 | Agency accounts (many client companies) | Not started | Today a user belongs to one company: see `getWorkspace` in `lib/session.ts` |
 | Campus hiring | Not started | |
 | Bulk job creation, CSV import | Not started | |
@@ -116,19 +124,25 @@ described below and in [DEPLOYMENT.md](DEPLOYMENT.md).
 | Item | Status | Notes |
 | --- | --- | --- |
 | Deployment | Not started | [DEPLOYMENT.md](DEPLOYMENT.md) |
-| Continuous integration | Not started | Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` on every push |
+| Continuous integration | Partly | `.github/workflows/ci.yml` runs lint, typecheck, tests and build against a throwaway database on every push and pull request. Written, not yet run on GitHub |
 | End-to-end tests | Not started | Flows were checked by hand. Unit tests cover validation and formatting only |
 | Error monitoring and logs | Not started | |
 | Rate limiting | Partly | Sign-in is limited in memory per server. The public API and search have none |
 | Analytics and the success metrics | Not started | See "How success is measured" in [PRODUCT.md](PRODUCT.md) |
-| Privacy workflows (export, delete account, retention) | Not started | Deleting a user row cascades correctly; there is no screen for it. See [SECURITY.md](SECURITY.md) |
+| Privacy workflows (export, delete account, retention) | Partly | Export and delete are on the account page. No retention rules. See [SECURITY.md](SECURITY.md) |
 | Terms, privacy policy, cookie notice | Not started | Needs legal text |
-| Real logo, favicon, social image | Not started | See open decisions in [DESIGN.md](../DESIGN.md) |
+| Real logo, favicon, social image | Partly | `app/icon.svg`, `app/apple-icon.tsx` and `app/opengraph-image.tsx` are drawn from the wordmark. A designed logo is still an open decision in [DESIGN.md](../DESIGN.md) |
+| Security headers | Partly | `next.config.ts` sets the no-sniff, referrer, framing and permissions headers. No Content-Security-Policy |
 | Accessibility audit | Not started | Built with labels, focus states and contrast in mind; not audited |
 
 ## Known limits of what exists
 
-- A missing job address answers with the "not found" page but status 200 (it is marked noindex).
+- A missing or taken-down job address answers with the "not found" page but status 200 (it is marked
+  noindex).
+- Uploaded resumes live in `STORAGE_DIR` on the server. On a host without a permanent disk they are lost
+  on every deploy.
+- An email that fails to send is not retried. The notice is still in the person's inbox on the site.
+- When `SMTP_URL` is not set, no email is sent and nobody is asked to confirm their email.
 - Search matches whole words in the title and description, plus parts of the title and company name.
 - `pnpm build` reads the database to prerender the home page, so the database must be reachable at build.
 - The light theme is the default; dark is a manual toggle and was not checked on every page.

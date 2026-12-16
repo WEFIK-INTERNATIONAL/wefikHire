@@ -68,6 +68,9 @@ export const company = pgTable("company", {
   website: text("website"),
   city: text("city").notNull(),
   verification: verificationLevel("verification").notNull().default("unverified"),
+  // Set by a platform admin. A suspended company cannot publish, and its jobs are taken down.
+  suspendedAt: at("suspended_at"),
+  suspendedReason: text("suspended_reason"),
   createdAt: createdAt(),
 });
 
@@ -146,6 +149,26 @@ export const job = pgTable(
   ],
 );
 
+/**
+ * An uploaded file. The bytes live in storage (lib/storage.ts) under `storageKey`; this row records
+ * who owns it. Downloads go through /files/[id], which decides who may read it.
+ */
+export const file = pgTable(
+  "file",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    size: integer("size").notNull(),
+    contentType: text("content_type").notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("file_owner_idx").on(t.ownerId)],
+);
+
 /** One account can hold several professional identities, each with its own resume. */
 export const candidateProfile = pgTable(
   "candidate_profile",
@@ -163,6 +186,8 @@ export const candidateProfile = pgTable(
     skills: textList("skills"),
     languages: textList("languages"),
     resumeUrl: text("resume_url"),
+    // An uploaded PDF. A profile may have this, a link in resumeUrl, both or neither.
+    resumeFileId: uuid("resume_file_id").references(() => file.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -182,6 +207,8 @@ export type ProfileSnapshot = {
   skills: string[];
   languages: string[];
   resumeUrl: string | null;
+  /** Missing on applications sent before uploads existed. */
+  resumeFileId?: string | null;
 };
 
 export const application = pgTable(
@@ -281,6 +308,8 @@ export const notification = pgTable(
     body: text("body"),
     href: text("href").notNull(),
     readAt: at("read_at"),
+    // When the email copy was sent. Null means not sent (yet, or email is off, or the person opted out).
+    emailedAt: at("emailed_at"),
     createdAt: createdAt(),
   },
   (t) => [index("notification_user_idx").on(t.userId, t.createdAt)],
@@ -317,4 +346,28 @@ export const savedJob = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.jobId] })],
+);
+
+/** Per-user preferences. A missing row means the defaults. */
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  emailNotifications: boolean("email_notifications").notNull().default(true),
+  updatedAt: updatedAt(),
+});
+
+/** What platform staff did, for accountability. Written by lib/admin-actions.ts, never edited. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorId: text("actor_id").references(() => user.id, { onDelete: "set null" }),
+    actorName: text("actor_name").notNull(),
+    action: text("action").notNull(),
+    target: text("target").notNull(),
+    detail: text("detail"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("audit_log_created_idx").on(t.createdAt)],
 );

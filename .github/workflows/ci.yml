@@ -1,0 +1,52 @@
+# Runs the same checks as "Before you push" in CONTRIBUTING.md, on every push to main and every pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # A throwaway database for this run only. The build prerenders the home page from it.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: wefikhire
+          POSTGRES_PASSWORD: wefikhire
+          POSTGRES_DB: wefikhire
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wefikhire"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Dummy values that exist only inside this run. Real secrets are never stored in this file.
+    env:
+      DATABASE_URL: postgres://wefikhire:wefikhire@localhost:5432/wefikhire
+      BETTER_AUTH_SECRET: ci-only-placeholder-not-a-real-secret-0000
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm lint
+      - run: pnpm exec next typegen
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

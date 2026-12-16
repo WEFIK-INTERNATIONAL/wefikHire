@@ -21,6 +21,9 @@ async function readFilters(searchParams: Props["searchParams"]): Promise<JobFilt
     category: firstParam(params.category),
     industry: firstParam(params.industry),
     company: firstParam(params.company),
+    minPay: Number(firstParam(params.minPay)) || undefined,
+    fresher: firstParam(params.fresher) === "1" || undefined,
+    postedWithin: Number(firstParam(params.postedWithin)) || undefined,
     page: Number(firstParam(params.page)) || 1,
   };
 }
@@ -29,8 +32,9 @@ const heading = ({ q, city }: JobFilters) => [q, "Jobs", city && `in ${city}`].f
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const filters = await readFilters(searchParams);
-  const { q, type, arrangement, category, industry, company } = filters;
-  const citySlug = filters.city && !(q || type || arrangement || category || industry || company) ? slugify(filters.city) : "";
+  // A search for a city alone is that city's landing page; any other filter makes it a plain search.
+  const others = { ...filters, city: undefined, page: undefined };
+  const citySlug = filters.city && Object.values(others).every((value) => !value) ? slugify(filters.city) : "";
   return {
     title: heading(filters),
     // Filtered views point at one canonical page so a job is not indexed again under every filter:
@@ -51,7 +55,9 @@ export default function JobsPage(props: Props) {
 async function Content({ searchParams }: Props) {
   const filters = await readFilters(searchParams);
   const { jobs, hasNext, page } = await searchJobs(filters);
-  const moreFiltersInUse = Boolean(filters.type || filters.arrangement || filters.category || filters.industry);
+  const moreFiltersInUse = Boolean(
+    filters.type || filters.arrangement || filters.category || filters.industry || filters.minPay || filters.fresher || filters.postedWithin,
+  );
 
   const pageHref = (target: number) => {
     const query = new URLSearchParams();
@@ -106,6 +112,28 @@ async function Content({ searchParams }: Props) {
                 ))}
               </select>
             </Field>
+            <Field label="Pay at least">
+              <select name="minPay" defaultValue={filters.minPay ?? ""} className={input}>
+                <option value="">Any pay</option>
+                {[10000, 15000, 20000, 30000, 50000].map((amount) => (
+                  <option key={amount} value={amount}>
+                    ₹{amount.toLocaleString("en-IN")} a month
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Posted">
+              <select name="postedWithin" defaultValue={filters.postedWithin ?? ""} className={input}>
+                <option value="">Any time</option>
+                <option value="1">Last 24 hours</option>
+                <option value="3">Last 3 days</option>
+                <option value="7">Last 7 days</option>
+              </select>
+            </Field>
+            <label className="flex min-h-11 items-center gap-3 self-end">
+              <input type="checkbox" name="fresher" value="1" defaultChecked={Boolean(filters.fresher)} className="size-5 accent-brand" />
+              Freshers can apply
+            </label>
           </div>
         </details>
         <button type="submit" className={button}>

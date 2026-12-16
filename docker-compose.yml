@@ -11,5 +11,12 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # Catches every email the app sends in development. Read them at http://localhost:8025
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   pgdata:

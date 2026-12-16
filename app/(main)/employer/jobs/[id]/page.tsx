@@ -75,6 +75,11 @@ async function Content({ params }: PageProps<"/employer/jobs/[id]">) {
               View job page
             </Link>
           )}
+          {applicants.length > 0 && (
+            <a href={`/employer/jobs/${id}/export`} download className={buttonQuiet}>
+              Download CSV
+            </a>
+          )}
           <form action={duplicateJob.bind(null, id)}>
             <button type="submit" className={buttonQuiet}>
               Duplicate
@@ -127,9 +132,14 @@ async function Content({ params }: PageProps<"/employer/jobs/[id]">) {
                     <a href={`mailto:${snapshot.email}`} className={link}>
                       {snapshot.email}
                     </a>
+                    {snapshot.resumeFileId && (
+                      <a href={`/files/${snapshot.resumeFileId}`} target="_blank" rel="noopener" className={link}>
+                        Resume (PDF)
+                      </a>
+                    )}
                     {snapshot.resumeUrl && isHttpUrl(snapshot.resumeUrl) && (
                       <a href={snapshot.resumeUrl} target="_blank" rel="noopener noreferrer nofollow" className={link}>
-                        Resume
+                        Resume link
                       </a>
                     )}
                   </p>

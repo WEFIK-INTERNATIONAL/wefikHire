@@ -48,7 +48,8 @@ GET /api/v1/companies/{company}/jobs?q={search}&page={n}
 }
 ```
 
-An unknown company answers `404` with `{ "error": "Company not found" }`.
+An unknown company, or one that staff have suspended, answers `404` with
+`{ "error": "Company not found" }`.
 
 ### One job
 
@@ -58,9 +59,11 @@ GET /api/v1/jobs/{slug}
 
 Returns the job's title, description, `open` (true or false), company, place, classification with labels,
 `salary`, `experienceMinYears`, `education`, `shift`, `skills`, `benefits`, `vacancies`, `publishedAt`,
-`applyBy` and its canonical `url`. An unknown or draft job answers `404`.
+`applyBy` and its canonical `url`. An unknown or draft job answers `404`, and so does a job that staff
+have taken down.
 
-A closed job still answers, with `"open": false`. Check that field before showing an apply button.
+A job that was closed, paused or ran past its date still answers, with `"open": false`. Check that field
+before showing an apply button.
 
 Code: [app/api/v1/](../app/api/v1/).
 

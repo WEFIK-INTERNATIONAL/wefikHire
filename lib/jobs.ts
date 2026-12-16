@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { company, job } from "@/db/schema";
 import { db } from "@/lib/db";
@@ -14,6 +14,13 @@ export const isLive = sql<boolean>`(${job.status} = 'published' and ${job.suspen
 
 /** "New Delhi" -> "new-delhi", computed in SQL so it matches lib/format.ts slugify for city names. */
 const citySlug = sql<string>`trim(both '-' from lower(regexp_replace(${job.city}, '[^a-zA-Z0-9]+', '-', 'g')))`;
+
+/**
+ * A job's top pay as a rough monthly figure, so jobs paid by the hour, day or year can be compared.
+ * ponytail: fixed multipliers (26 working days, 8 hours a day). Good enough for a filter; replace with
+ * the job's own hours and days if those are ever captured.
+ */
+const monthlyPay = sql<number>`(coalesce(${job.salaryMax}, ${job.salaryMin}) * case ${job.salaryPeriod} when 'hour' then 208 when 'day' then 26 when 'week' then 4.33 when 'year' then 1.0 / 12 else 1 end)`;
 
 /** A city needs this many open jobs before it gets its own indexable page. */
 export const MIN_JOBS_FOR_CITY_PAGE = 3;
@@ -50,6 +57,12 @@ export type JobFilters = {
   category?: string;
   industry?: string;
   company?: string;
+  /** Pay of at least this many rupees a month, compared on an approximate monthly figure. */
+  minPay?: number;
+  /** Only jobs that need no experience. */
+  fresher?: boolean;
+  /** Only jobs posted within this many days. */
+  postedWithin?: number;
   page?: number;
 };
 
@@ -71,6 +84,8 @@ export async function searchJobs(filters: JobFilters = {}) {
   const arrangement = known(WORK_ARRANGEMENT, filters.arrangement);
   const category = known(WORK_CATEGORY, filters.category);
   const industry = INDUSTRIES.find((name) => name === filters.industry);
+  const minPay = filters.minPay && filters.minPay > 0 ? Math.min(Math.trunc(filters.minPay), 10_000_000) : undefined;
+  const postedWithin = filters.postedWithin && filters.postedWithin > 0 ? Math.min(Math.trunc(filters.postedWithin), 90) : undefined;
 
   const rows = await db
     .select(listing)
@@ -94,6 +109,10 @@ export async function searchJobs(filters: JobFilters = {}) {
         category && eq(job.workCategory, category),
         industry && eq(job.industry, industry),
         filters.company ? eq(company.slug, filters.company) : undefined,
+        // Private pay is never used to match, or the filter would reveal it.
+        minPay ? and(eq(job.salaryPublic, true), gte(monthlyPay, minPay)) : undefined,
+        filters.fresher ? eq(job.experienceMin, 0) : undefined,
+        postedWithin ? sql`${job.publishedAt} > now() - make_interval(days => ${postedWithin})` : undefined,
       ),
     )
     .orderBy(desc(job.publishedAt))
@@ -103,7 +122,10 @@ export async function searchJobs(filters: JobFilters = {}) {
   return { jobs: rows.slice(0, PAGE_SIZE), hasNext: rows.length > PAGE_SIZE, page };
 }
 
-/** A job as the public may see it. Drafts are never public. */
+/**
+ * A job as the public may see it. Drafts and jobs taken down by staff are never public; a job that is
+ * closed or past its date still has a page, which says it no longer takes applications.
+ */
 export async function getJobBySlug(slug: string) {
   "use cache";
   cacheLife("hours");
@@ -117,7 +139,7 @@ export async function getJobBySlug(slug: string) {
     .limit(1);
   // Tagged by company too, so a change to the company (such as becoming verified) refreshes its job pages.
   if (row) cacheTag(`company:${row.company.slug}`);
-  return row && row.job.status !== "draft" ? row : null;
+  return row && row.job.status !== "draft" && !row.job.suspendedAt ? row : null;
 }
 
 /** Cities with open jobs, busiest first. Powers the city links and decides which cities get a page. */

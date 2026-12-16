@@ -156,7 +156,7 @@ async function Content() {
                   {profile.city} · {formatExperience(profile.experienceYears)}
                 </p>
                 {profile.skills.length > 0 && <p className="mt-2 text-sm">{profile.skills.join(" · ")}</p>}
-                <p className="mt-2 text-sm text-muted">{profile.resumeUrl ? "Resume attached" : "No resume"}</p>
+                <p className="mt-2 text-sm text-muted">{profile.resumeFileId || profile.resumeUrl ? "Resume attached" : "No resume"}</p>
               </li>
             ))}
           </ul>

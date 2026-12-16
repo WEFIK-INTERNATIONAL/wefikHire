@@ -17,7 +17,7 @@ import { db } from "@/lib/db";
 import { slugify } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { notify, notifyAdmins } from "@/lib/notifications";
-import { getWorkspace, requireUser, requireWorkspace } from "@/lib/session";
+import { getWorkspace, needsEmailVerification, requireUser, requireWorkspace } from "@/lib/session";
 import { MEMBER_ROLE, STAGE, TEAM_ADMIN_ROLES, WRITE_ROLES, keys } from "@/lib/taxonomy";
 import {
   type FormState,
@@ -47,6 +47,9 @@ async function requireWriter() {
 export async function createCompany(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser("/employer");
   if (await getWorkspace()) redirect("/employer");
+  if (needsEmailVerification(user)) {
+    return { error: "Confirm your email first. Open the link we sent you, or send it again from your Account page." };
+  }
 
   const parsed = parseForm(companyInput, formData);
   if (!parsed.ok) return { error: parsed.error };
@@ -70,13 +73,20 @@ export async function saveJob(
   _: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  const { company: employer } = await requireWriter();
+  const { company: employer, user } = await requireWriter();
   if (jobId !== null && !isUuid(jobId)) return { error: "Job not found." };
 
   const parsed = parseForm(jobInput, formData);
   if (!parsed.ok) return { error: parsed.error };
   const { deadline, ...input } = parsed.data;
   const publishing = input.status === "published";
+
+  if (publishing && employer.suspendedAt) {
+    return { error: "Your company is suspended, so jobs cannot be published. Contact support." };
+  }
+  if (publishing && needsEmailVerification(user)) {
+    return { error: "Confirm your email before publishing. You can save this job as a draft for now." };
+  }
 
   if (publishing && employer.verification === "unverified") {
     const [{ open }] = await db
@@ -239,12 +249,16 @@ export async function addMember(_: FormState, formData: FormData): Promise<FormS
   if (!parsed.ok) return { error: parsed.error };
 
   const [person] = await db
-    .select({ id: userTable.id })
+    .select({ id: userTable.id, emailVerified: userTable.emailVerified })
     .from(userTable)
     .where(eq(userTable.email, parsed.data.email))
     .limit(1);
   if (!person) {
     return { error: "No account uses that email yet. Ask them to create a free wefikHire account first." };
+  }
+  // Without this, someone could sign up with a colleague's address and be handed that colleague's access.
+  if (needsEmailVerification(person)) {
+    return { error: "That person has not confirmed their email yet. Ask them to open the link we sent them." };
   }
 
   const [membership] = await db

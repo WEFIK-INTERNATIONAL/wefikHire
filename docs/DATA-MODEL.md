@@ -13,8 +13,10 @@ user ──< company_member >── company ──< job ──< application >─
   │                            │          └──< saved_job >── user
   │                            └──< verification_request
   ├──< candidate_profile ──< application (profile_id, optional)
+  ├──< file                        (uploaded resumes; a profile points to one)
   ├──< notification
-  ├─── platform_admin
+  ├─── user_settings
+  ├─── platform_admin ──< audit_log (actor)
   └──< session, account            (Better Auth)
 ```
 
@@ -30,7 +32,7 @@ auth plugins; do not edit by hand.
 | `user` | One row per person: `id` (text), `name`, `email` (unique), `email_verified` |
 | `session` | Signed-in sessions with expiry, IP and user agent |
 | `account` | How a user signs in. The password hash lives here |
-| `verification` | Short-lived tokens for flows such as email verification (unused so far) |
+| `verification` | Short-lived tokens for email confirmation and password reset links |
 
 There is no "candidate" or "employer" flag. A user is an employer if they have a `company_member` row, and
 a candidate if they have profiles or applications. One account can be both.
@@ -45,6 +47,10 @@ a candidate if they have profiles or applications. One account can be both.
 | `slug` | Unique. Used in `/companies/{slug}`, the API and the widget's `data-company` |
 | `name`, `type`, `about`, `website`, `city` | `type` is the `company_type` enum |
 | `verification` | `unverified` (default), `verified`, `trusted`. Changed only by platform staff |
+| `suspended_at`, `suspended_reason` | Set by platform staff. While set, the company cannot publish, and its careers page and feed answer "not found" |
+
+Suspending a company also takes its jobs down with the reason `Company suspended`. Lifting the suspension
+restores only the jobs that carry that reason, so a job staff took down for its own reason stays down.
 
 ### `company_member`
 
@@ -97,7 +103,19 @@ Primary key `(user_id, job_id)`. A candidate's bookmarks.
 ### `candidate_profile`
 
 Several per user: one for each kind of work. `title`, `summary`, `phone`, `city`, `experience_years`,
-`education`, `skills[]`, `languages[]`, `resume_url` (a link, not an upload).
+`education`, `skills[]`, `languages[]`, `resume_file_id` (an uploaded PDF, see `file`) and `resume_url` (a
+link). Either counts as a resume for a job that requires one; the upload is shown first.
+
+### `file`
+
+One row per uploaded file: `owner_id`, `name` (as the person named it, shown only as text),
+`size` (bytes), `content_type`, `storage_key`. The bytes are not in the database: `lib/storage.ts` keeps
+them under `storage_key`, which is the row's id and never the typed name. Only PDFs up to 2 MB are
+accepted today.
+
+A row is created on every upload. Replacing or removing a profile's resume leaves the old row and file in
+place, because applications already sent point to it through their snapshot. Files go when the account
+is deleted.
 
 ### `application`
 
@@ -106,7 +124,7 @@ Several per user: one for each kind of work. `title`, `summary`, `phone`, `city`
 | `job_id`, `company_id` | `company_id` is copied from the job so employer queries are scoped without a join |
 | `user_id` | The candidate. Unique with `job_id`: one application per person per job |
 | `profile_id` | The profile used. Becomes null if that profile is deleted |
-| `snapshot` | JSON copy of the profile and the candidate's name and email at the moment of applying. This is what the employer sees |
+| `snapshot` | JSON copy of the profile and the candidate's name and email at the moment of applying, including `resumeFileId` when the profile had an upload. This is what the employer sees, and what gives their company the right to open that file |
 | `answers` | JSON map of question id to answer |
 | `stage` | new, review, shortlisted, interview_scheduled, interview_done, offer, hired, rejected, withdrawn |
 
@@ -125,8 +143,19 @@ One row per staff member (`user_id`). Granted with `pnpm admin:grant <email>` on
 
 ### `notification`
 
-`user_id`, `title`, `body`, `href` (a same-site path), `read_at`. The in-app inbox, and the outbox for
-future email, SMS and Telegram delivery.
+`user_id`, `title`, `body`, `href` (a same-site path), `read_at`, `emailed_at`. The in-app inbox, and the
+outbox for other channels. `emailed_at` is set when the email copy was sent; it stays empty when email is
+off, the person opted out, or the send failed.
+
+### `user_settings`
+
+One optional row per user: `email_notifications` (default true). No row means the defaults.
+
+### `audit_log`
+
+What platform staff did: `actor_id`, `actor_name` (kept if the staff account is removed), `action`
+(for example "Suspended company"), `target` (the company or job name), `detail` (the reason or note).
+Rows are only ever added, by the `audit` helper in `lib/admin-actions.ts`.
 
 ## Enums
 
@@ -141,12 +170,15 @@ expected to change.
 
 | Deleting | Also removes | Keeps |
 | --- | --- | --- |
-| A user | Their sessions, memberships, profiles, applications, reports, saved jobs, notifications, admin row | Notes they wrote (author name stays), verification requests they sent |
+| A user | Their sessions, memberships, profiles, applications, reports, saved jobs, notifications, settings, file rows, admin row | Notes they wrote (author name stays), verification requests they sent, audit log rows (actor name stays) |
 | A company | Its members, jobs, applications, notes, verification requests | The users |
 | A job | Its applications, their notes, reports, saved-job rows | |
 | A candidate profile | Nothing else | Applications sent with it (they hold a snapshot) |
 
-Nothing is soft-deleted. There is no screen yet for deleting an account or a company.
+Nothing is soft-deleted. People delete their own account on `/account` (`deleteAccount` in
+`lib/account-actions.ts`), which also deletes their stored files from disk and any company they own
+alone. Deleting a user row directly in the database leaves the files behind. There is no screen for
+deleting a company on its own.
 
 ## Changing the schema
 

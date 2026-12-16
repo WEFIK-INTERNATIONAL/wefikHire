@@ -44,6 +44,23 @@ export const formatDate = (date: Date) =>
     timeZone: "Asia/Kolkata",
   });
 
+/**
+ * Rows to CSV text for spreadsheets. A cell that begins like a formula (= + - @) gets a leading
+ * apostrophe, so a spreadsheet shows it as text and never runs it.
+ */
+export const toCsv = (rows: (string | number | null | undefined)[][]) =>
+  rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          let text = cell == null ? "" : String(cell);
+          if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+          return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+        })
+        .join(","),
+    )
+    .join("\r\n");
+
 export const formatExperience = (years: number) =>
   years === 0 ? "Fresher" : `${years} ${years === 1 ? "year" : "years"} experience`;
 

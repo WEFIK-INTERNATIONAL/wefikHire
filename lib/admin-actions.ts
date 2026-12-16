@@ -1,9 +1,9 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
-import { company, job, jobReport, verificationRequest } from "@/db/schema";
+import { auditLog, company, job, jobReport, verificationRequest } from "@/db/schema";
 import { db } from "@/lib/db";
 import { notifyCompany } from "@/lib/notifications";
 import { requireAdmin } from "@/lib/session";
@@ -11,11 +11,18 @@ import { REPORT_REASON, VERIFICATION, keys } from "@/lib/taxonomy";
 import { isUuid } from "@/lib/validation";
 
 // Every action here starts with requireAdmin(): platform staff only.
+// Every action that changes something also writes one line to the audit log.
 
-const reviewNote = (formData: FormData) => {
-  const value = formData.get("note");
+/** The reason stored on a job that is down because its whole company is suspended. */
+const COMPANY_SUSPENDED = "Company suspended";
+
+const shortText = (formData: FormData, field: string) => {
+  const value = formData.get(field);
   return typeof value === "string" && value.trim() ? value.trim().slice(0, 500) : null;
 };
+
+const audit = (actor: { id: string; name: string }, action: string, target: string, detail?: string | null) =>
+  db.insert(auditLog).values({ actorId: actor.id, actorName: actor.name, action, target, detail: detail ?? null });
 
 /** A company's public details changed: refresh its careers page, its job pages and the listings. */
 function refreshCompany(slug: string) {
@@ -28,15 +35,16 @@ async function setVerification(companyId: string, level: keyof typeof VERIFICATI
     .update(company)
     .set({ verification: level })
     .where(eq(company.id, companyId))
-    .returning({ slug: company.slug });
+    .returning({ slug: company.slug, name: company.name });
   if (updated) refreshCompany(updated.slug);
+  return updated;
 }
 
 export async function reviewVerification(requestId: string, formData: FormData) {
   const admin = await requireAdmin();
   const decision = z.enum(["approved", "rejected"]).safeParse(formData.get("decision"));
   if (!isUuid(requestId) || !decision.success) return;
-  const note = reviewNote(formData);
+  const note = shortText(formData, "note");
 
   // Only a pending request can be decided, so two admins cannot both act on it.
   const [request] = await db
@@ -47,7 +55,10 @@ export async function reviewVerification(requestId: string, formData: FormData) 
   if (!request) return;
 
   const approved = decision.data === "approved";
-  if (approved) await setVerification(request.companyId, "verified");
+  const [target] = approved
+    ? [await setVerification(request.companyId, "verified")]
+    : await db.select({ name: company.name }).from(company).where(eq(company.id, request.companyId)).limit(1);
+  await audit(admin, approved ? "Approved verification" : "Declined verification", target?.name ?? "Unknown company", note);
   await notifyCompany(request.companyId, {
     title: approved ? "Your company is now verified" : "Your verification request was not approved",
     body: note ?? (approved ? "Your jobs now show the Verified badge." : "You can send a new request with more details."),
@@ -58,10 +69,64 @@ export async function reviewVerification(requestId: string, formData: FormData) 
 
 /** Set a company's level directly, for example to mark a long-standing employer as trusted. */
 export async function setCompanyVerification(companyId: string, formData: FormData) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const level = z.enum(keys(VERIFICATION)).safeParse(formData.get("level"));
   if (!isUuid(companyId) || !level.success) return;
-  await setVerification(companyId, level.data);
+  const updated = await setVerification(companyId, level.data);
+  if (updated) await audit(admin, `Set level to ${VERIFICATION[level.data]}`, updated.name);
+  refresh();
+}
+
+/**
+ * Suspend a whole company: it can no longer publish, and every job it has up is taken down.
+ * Jobs that staff had already taken down for their own reason keep that reason.
+ */
+export async function suspendCompany(companyId: string, formData: FormData) {
+  const admin = await requireAdmin();
+  if (!isUuid(companyId)) return;
+  const reason = shortText(formData, "reason");
+  if (!reason) return; // the form requires it; the employer and the audit log both need to know why
+
+  const [suspended] = await db
+    .update(company)
+    .set({ suspendedAt: new Date(), suspendedReason: reason })
+    .where(and(eq(company.id, companyId), isNull(company.suspendedAt)))
+    .returning({ slug: company.slug, name: company.name });
+  if (!suspended) return;
+
+  await db
+    .update(job)
+    .set({ suspendedAt: new Date(), suspendedReason: COMPANY_SUSPENDED })
+    .where(and(eq(job.companyId, companyId), isNull(job.suspendedAt)));
+  refreshCompany(suspended.slug);
+  await audit(admin, "Suspended company", suspended.name, reason);
+  await notifyCompany(companyId, {
+    title: `${suspended.name} has been suspended`,
+    body: `Reason: ${reason}. Your jobs are hidden from candidates. Contact support if you think this is a mistake.`,
+    href: "/employer",
+  });
+  refresh();
+}
+
+/** Lift a suspension, and put back the jobs that were down only because of it. */
+export async function restoreCompany(companyId: string) {
+  const admin = await requireAdmin();
+  if (!isUuid(companyId)) return;
+
+  const [restored] = await db
+    .update(company)
+    .set({ suspendedAt: null, suspendedReason: null })
+    .where(eq(company.id, companyId))
+    .returning({ slug: company.slug, name: company.name });
+  if (!restored) return;
+
+  await db
+    .update(job)
+    .set({ suspendedAt: null, suspendedReason: null })
+    .where(and(eq(job.companyId, companyId), eq(job.suspendedReason, COMPANY_SUSPENDED)));
+  refreshCompany(restored.slug);
+  await audit(admin, "Restored company", restored.name);
+  await notifyCompany(companyId, { title: `${restored.name} is active again`, href: "/employer" });
   refresh();
 }
 
@@ -72,8 +137,9 @@ export async function resolveReport(reportId: string, formData: FormData) {
   if (!isUuid(reportId) || !decision.success) return;
 
   const [report] = await db
-    .select({ jobId: jobReport.jobId, reason: jobReport.reason })
+    .select({ jobId: jobReport.jobId, reason: jobReport.reason, jobTitle: job.title })
     .from(jobReport)
+    .innerJoin(job, eq(job.id, jobReport.jobId))
     .where(and(eq(jobReport.id, reportId), eq(jobReport.status, "open")))
     .limit(1);
   if (!report) return;
@@ -81,6 +147,7 @@ export async function resolveReport(reportId: string, formData: FormData) {
 
   if (decision.data === "dismiss") {
     await db.update(jobReport).set({ status: "dismissed", ...resolved }).where(eq(jobReport.id, reportId));
+    await audit(admin, "Dismissed report", report.jobTitle, REPORT_REASON[report.reason]);
   } else {
     const [removed] = await db
       .update(job)
@@ -91,6 +158,7 @@ export async function resolveReport(reportId: string, formData: FormData) {
       .update(jobReport)
       .set({ status: "actioned", ...resolved })
       .where(and(eq(jobReport.jobId, report.jobId), eq(jobReport.status, "open")));
+    await audit(admin, "Took job down", report.jobTitle, REPORT_REASON[report.reason]);
     if (removed) {
       updateTag("jobs");
       updateTag(`job:${removed.slug}`);
@@ -106,7 +174,7 @@ export async function resolveReport(reportId: string, formData: FormData) {
 
 /** Put a job that was taken down back up. */
 export async function restoreJob(jobId: string) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!isUuid(jobId)) return;
   const [restored] = await db
     .update(job)
@@ -116,6 +184,7 @@ export async function restoreJob(jobId: string) {
   if (restored) {
     updateTag("jobs");
     updateTag(`job:${restored.slug}`);
+    await audit(admin, "Restored job", restored.title);
     await notifyCompany(restored.companyId, {
       title: `"${restored.title}" is visible again`,
       href: `/employer/jobs/${restored.id}`,

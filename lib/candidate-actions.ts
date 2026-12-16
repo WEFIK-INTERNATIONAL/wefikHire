@@ -3,17 +3,43 @@
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { application, candidateProfile, job, jobReport, notification, savedJob } from "@/db/schema";
+import { application, candidateProfile, file, job, jobReport, notification, savedJob } from "@/db/schema";
 import { db } from "@/lib/db";
 import { safeNext } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { requireUser } from "@/lib/session";
+import { MAX_RESUME_BYTES, isPdf, putFile } from "@/lib/storage";
 import { REPORT_REASON } from "@/lib/taxonomy";
 import { type FormState, isUuid, parseForm, profileInput, reportInput } from "@/lib/validation";
 
 const MAX_PROFILES = 10;
 const MAX_ANSWER_LENGTH = 1000;
+
+/**
+ * Save an uploaded resume, if the form carried one. Returns the new file's id, nothing when no file
+ * was chosen, or a message to show.
+ * ponytail: a replaced resume is kept, because applications already sent still point to it. Old files
+ * go only when the account is deleted. Add a clean-up when a retention policy exists.
+ */
+async function storeResume(ownerId: string, upload: FormDataEntryValue | null): Promise<{ fileId?: string; error?: string }> {
+  if (!(upload instanceof File) || upload.size === 0) return {};
+  if (upload.size > MAX_RESUME_BYTES) return { error: "The resume must be 2 MB or smaller." };
+  const bytes = new Uint8Array(await upload.arrayBuffer());
+  if (!isPdf(bytes)) return { error: "The resume must be a PDF file." };
+
+  const id = crypto.randomUUID();
+  await putFile(id, bytes);
+  await db.insert(file).values({
+    id,
+    ownerId,
+    name: upload.name.slice(0, 200) || "resume.pdf",
+    size: bytes.length,
+    contentType: "application/pdf",
+    storageKey: id,
+  });
+  return { fileId: id };
+}
 
 /** Create a profile (profileId null) or update one of the user's own profiles. */
 export async function saveProfile(
@@ -27,17 +53,25 @@ export async function saveProfile(
   const parsed = parseForm(profileInput, formData);
   if (!parsed.ok) return { error: parsed.error };
 
+  // A newly uploaded resume replaces the current one; ticking "Remove it" clears it.
+  const upload = await storeResume(user.id, formData.get("resume"));
+  if (upload.error) return { error: upload.error };
+  const values = {
+    ...parsed.data,
+    ...(upload.fileId ? { resumeFileId: upload.fileId } : formData.get("removeResume") === "on" ? { resumeFileId: null } : {}),
+  };
+
   if (profileId) {
     const updated = await db
       .update(candidateProfile)
-      .set(parsed.data)
+      .set(values)
       .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)))
       .returning({ id: candidateProfile.id });
     if (!updated[0]) return { error: "Profile not found." };
   } else {
     const existing = await db.$count(candidateProfile, eq(candidateProfile.userId, user.id));
     if (existing >= MAX_PROFILES) return { error: `You can keep up to ${MAX_PROFILES} profiles.` };
-    await db.insert(candidateProfile).values({ ...parsed.data, userId: user.id });
+    await db.insert(candidateProfile).values({ ...values, userId: user.id });
   }
   // After creating a profile from a job page, go back to that job to finish applying.
   redirect(safeNext(formData.get("next"), "/candidate"));
@@ -77,8 +111,8 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
     .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)))
     .limit(1);
   if (!profile) return { error: "Choose a profile to apply with." };
-  if (target.resumeRequired && !profile.resumeUrl) {
-    return { error: "This job needs a resume. Add a resume link to your profile, then apply." };
+  if (target.resumeRequired && !profile.resumeFileId && !profile.resumeUrl) {
+    return { error: "This job needs a resume. Add one to your profile, then apply." };
   }
 
   const answers: Record<string, string> = {};
@@ -110,6 +144,7 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
         skills: profile.skills,
         languages: profile.languages,
         resumeUrl: profile.resumeUrl,
+        resumeFileId: profile.resumeFileId,
       },
       answers,
     })

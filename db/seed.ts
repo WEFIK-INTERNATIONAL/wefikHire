@@ -2,7 +2,7 @@
 // Run with `pnpm db:seed`. Safe to re-run: each account and the demo company are created only if missing.
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "../lib/db";
 import { slugify } from "../lib/format";
 import * as schema from "./schema";
@@ -142,6 +142,11 @@ async function main() {
   const candidateId = await ensureUser(CANDIDATE);
   const adminId = await ensureUser(ADMIN);
   await db.insert(schema.platformAdmin).values({ userId: adminId }).onConflictDoNothing();
+  // Demo addresses cannot receive mail, so they are marked as confirmed.
+  await db
+    .update(schema.user)
+    .set({ emailVerified: true })
+    .where(inArray(schema.user.id, [employerId, candidateId, adminId]));
 
   const [seeded] = await db
     .select({ id: schema.company.id })

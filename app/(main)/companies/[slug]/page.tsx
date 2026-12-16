@@ -12,7 +12,7 @@ type Props = PageProps<"/companies/[slug]">;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const company = await getCompanyBySlug((await params).slug);
-  if (!company) return { title: "Company not found" };
+  if (!company || company.suspendedAt) return { title: "Company not found", robots: { index: false } };
   return {
     title: `Jobs at ${company.name}`,
     description: company.about?.slice(0, 155) ?? `Open jobs at ${company.name} in ${company.city}.`,
@@ -33,7 +33,7 @@ export default function CompanyPage(props: Props) {
 async function Content({ params }: Props) {
   const { slug } = await params;
   const company = await getCompanyBySlug(slug);
-  if (!company) notFound();
+  if (!company || company.suspendedAt) notFound();
   const { jobs, hasNext } = await searchJobs({ company: slug });
 
   return (

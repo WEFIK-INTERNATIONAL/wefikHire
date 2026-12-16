@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { button, card, input, link } from "@/components/styles";
 import { Badge, EmptyState, Field, Options, PageHeading, VerifiedBadge } from "@/components/ui";
+import { VerifyEmailBanner } from "@/components/verify-banner";
 import { application, job } from "@/db/schema";
 import { db } from "@/lib/db";
 import { createCompany } from "@/lib/employer-actions";
@@ -26,9 +27,16 @@ export default function EmployerPage() {
 }
 
 async function Content() {
-  await requireUser("/employer");
+  const user = await requireUser("/employer");
   const workspace = await getWorkspace();
-  if (!workspace) return <CompanyOnboarding />;
+  if (!workspace) {
+    return (
+      <>
+        <VerifyEmailBanner user={user} />
+        <CompanyOnboarding />
+      </>
+    );
+  }
   const { company } = workspace;
 
   const jobs = await db
@@ -50,6 +58,13 @@ async function Content() {
 
   return (
     <>
+      <VerifyEmailBanner user={user} />
+      {company.suspendedAt && (
+        <p role="status" className="mb-8 rounded-2xl bg-danger/10 px-4 py-3 font-medium text-danger">
+          This company is suspended{company.suspendedReason ? `: ${company.suspendedReason}` : ""}. Your jobs are hidden
+          from candidates and you cannot publish new ones. Contact support if you think this is a mistake.
+        </p>
+      )}
       <PageHeading title={company.name}>
         <Link href="/employer/jobs/new" className={button}>
           Post a job
@@ -69,6 +84,9 @@ async function Content() {
         </Link>
         <Link href={`/companies/${company.slug}`} className={link}>
           Your careers page
+        </Link>
+        <Link href="/employer/insights" className={link}>
+          Insights
         </Link>
         <a href={`/api/v1/companies/${company.slug}/jobs`} className={link}>
           Jobs feed (JSON)

@@ -6,7 +6,40 @@ What changed, newest first. Add an entry in the same change that ships the work.
 
 Not yet committed at the time of writing.
 
-### Design
+### Added
+
+- **Email.** Notifications are also sent by email, through any SMTP server named in `SMTP_URL`. With no
+  `SMTP_URL`, nothing is sent and the site works as before. Development uses a mail catcher at
+  `http://localhost:8025`.
+- **Email confirmation.** A link is sent at sign-up. Signing in never needs it; creating a company,
+  publishing a job and being added to a team do.
+- **Password reset** from the sign-in page.
+- **Account page** at `/account`: email preference, download my data, delete my account. It replaces the
+  "Sign out" button in the header.
+- **Resume upload**: a PDF up to 2 MB on each profile, opened by the candidate, by a company that received
+  an application with it, and by staff. Nobody else.
+- **Company suspension** in the admin console, with a required reason, and a **staff activity log**.
+- **Search filters**: minimum monthly pay, freshers, and posted date.
+- **Hiring insights** at `/employer/insights`, and **Download CSV** on each job's applicant list.
+- **Site icon and social image**, drawn from the wordmark.
+- **Automated checks** in `.github/workflows/ci.yml`.
+
+### Changed
+
+- A job taken down by staff now answers "not found" on its own page and in `GET /api/v1/jobs/{slug}`.
+  Before, both still showed the description, marked as closed.
+- A suspended company's careers page and jobs feed answer "not found".
+- Responses carry basic security headers.
+
+### Removed
+
+- The default `favicon.ico` that came with the project template.
+
+## 15 December 2026
+
+### `28aeba6` Redesign, trust tools, notifications, team and docs
+
+#### Design
 
 - New look drawn from wefik.in: paper background, deep olive green for actions, lime as an accent on dark
   surfaces. Light by default with a dark theme toggle. See [DESIGN.md](DESIGN.md).
@@ -14,7 +47,7 @@ Not yet committed at the time of writing.
 - Rebuilt home page, header, footer, job cards and job page (sticky summary with pay and Apply).
 - Native smooth scrolling, and no motion for people who ask for less.
 
-### Added
+#### Added
 
 - **Admin console** at `/admin`: verification requests, reported jobs, take down and restore, set a
   company's level. Staff are granted with `pnpm admin:grant <email>`.
@@ -30,18 +63,16 @@ Not yet committed at the time of writing.
 - **WordPress plugin** in `integrations/wordpress/wefikhire-jobs/`.
 - **Documentation set** in `docs/`, plus `DESIGN.md`, `CONTRIBUTING.md` and this file.
 
-### Changed
+#### Changed
 
 - Pages moved into `app/(main)/` so the home page can use full-width sections. Addresses are unchanged.
 - A job taken down by staff is no longer "open" anywhere (`isLive` in `lib/jobs.ts`).
 - The demo seed adds a platform admin and can be run repeatedly.
 
-### Fixed
+#### Fixed
 
 - Session checks no longer run while a page shell is being prerendered.
 - The phone header no longer breaks its labels onto two lines.
-
-## 15 December 2026
 
 ### `9b3b8f3` Embed widget
 

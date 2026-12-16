@@ -27,6 +27,11 @@ async function Content({ searchParams }: PageProps<"/sign-in">) {
     <div className={`${card} mx-auto max-w-md p-5 sm:p-8`}>
       <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
       <AuthForm mode="sign-in" next={next} />
+      <p className="mt-4 text-sm">
+        <Link href="/forgot-password" className={link}>
+          Forgot your password?
+        </Link>
+      </p>
       <p className="mt-6 text-sm text-muted">
         New here?{" "}
         <Link href={`/sign-up?next=${encodeURIComponent(next)}`} className={link}>

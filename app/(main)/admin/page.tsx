@@ -5,8 +5,15 @@ import { Suspense } from "react";
 import Loading from "@/app/loading";
 import { button, buttonQuiet, card, input, link } from "@/components/styles";
 import { Badge, EmptyState, Options, PageHeading, VerifiedBadge } from "@/components/ui";
-import { company, job, jobReport, user, verificationRequest } from "@/db/schema";
-import { resolveReport, restoreJob, reviewVerification, setCompanyVerification } from "@/lib/admin-actions";
+import { auditLog, company, job, jobReport, user, verificationRequest } from "@/db/schema";
+import {
+  resolveReport,
+  restoreCompany,
+  restoreJob,
+  reviewVerification,
+  setCompanyVerification,
+  suspendCompany,
+} from "@/lib/admin-actions";
 import { db } from "@/lib/db";
 import { formatDate, isHttpUrl } from "@/lib/format";
 import { requireAdmin } from "@/lib/session";
@@ -34,7 +41,7 @@ function SectionHeading({ title, count }: { title: string; count: number }) {
 async function Content() {
   await requireAdmin();
 
-  const [requests, reports, removed, companies] = await Promise.all([
+  const [requests, reports, removed, companies, activity] = await Promise.all([
     db
       .select({ request: verificationRequest, company })
       .from(verificationRequest)
@@ -63,6 +70,7 @@ async function Content() {
       .orderBy(desc(job.suspendedAt))
       .limit(50),
     db.select().from(company).orderBy(desc(company.createdAt)).limit(50),
+    db.select().from(auditLog).orderBy(desc(auditLog.createdAt)).limit(30),
   ]);
 
   return (
@@ -219,22 +227,61 @@ async function Content() {
                     {item.name}
                   </Link>
                   <VerifiedBadge level={item.verification} />
+                  {item.suspendedAt && <Badge tone="danger">Suspended</Badge>}
                 </h3>
                 <p className="text-sm text-muted">
                   {COMPANY_TYPE[item.type]} · {item.city} · Joined {formatDate(item.createdAt)}
                 </p>
               </div>
-              <form action={setCompanyVerification.bind(null, item.id)} className="flex gap-2">
-                <select name="level" defaultValue={item.verification} aria-label={`Verification level for ${item.name}`} className={`${input} w-auto`}>
-                  <Options labels={VERIFICATION} />
-                </select>
-                <button type="submit" className={buttonQuiet}>
-                  Set
-                </button>
-              </form>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <form action={setCompanyVerification.bind(null, item.id)} className="flex gap-2">
+                  <select name="level" defaultValue={item.verification} aria-label={`Verification level for ${item.name}`} className={`${input} w-auto`}>
+                    <Options labels={VERIFICATION} />
+                  </select>
+                  <button type="submit" className={buttonQuiet}>
+                    Set
+                  </button>
+                </form>
+                {item.suspendedAt ? (
+                  <form action={restoreCompany.bind(null, item.id)}>
+                    <button type="submit" className={buttonQuiet}>
+                      Lift suspension
+                    </button>
+                  </form>
+                ) : (
+                  <form action={suspendCompany.bind(null, item.id)} className="flex gap-2">
+                    <input name="reason" required maxLength={500} placeholder="Reason" aria-label={`Reason for suspending ${item.name}`} className={`${input} w-40`} />
+                    <button
+                      type="submit"
+                      className="min-h-11 rounded-full border border-danger px-4 font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    >
+                      Suspend
+                    </button>
+                  </form>
+                )}
+              </div>
             </li>
           ))}
         </ul>
+      </section>
+
+      <section>
+        <SectionHeading title="Recent staff activity" count={activity.length} />
+        {activity.length === 0 ? (
+          <EmptyState>Nothing recorded yet.</EmptyState>
+        ) : (
+          <ul className={`${card} divide-y divide-border`}>
+            {activity.map((entry) => (
+              <li key={entry.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
+                <span>
+                  <strong>{entry.actorName}</strong> · {entry.action} · {entry.target}
+                  {entry.detail && <span className="text-muted"> · {entry.detail}</span>}
+                </span>
+                <span className="text-muted">{formatDate(entry.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

@@ -11,6 +11,12 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - Sign-in and sign-up go through `/api/auth/*`, where Better Auth's rate limiter applies.
 - After sign-in, redirects go only to same-site paths (`safeNext` in `lib/format.ts`, with tests).
 - Passwords need at least 8 characters.
+- **Email confirmation** is sent at sign-up when email is switched on (`SMTP_URL`). It is a soft gate:
+  signing in, browsing and applying never need it; creating a company, publishing a job and being added
+  to a team do (`needsEmailVerification` in `lib/session.ts`). With email switched off, nobody is asked.
+- **Password reset** uses a single-use link sent by email. The answer on screen is the same whether or
+  not the address has an account. Resetting signs out every other session of that account.
+- People can **delete their account** and **download their data** from `/account`.
 
 ### Access control
 
@@ -22,6 +28,10 @@ work history and resumes, and attracts fake employers, so this is part of the pr
   cannot be changed or removed from the team page.
 - Platform staff are rows in `platform_admin`, added only with `pnpm admin:grant`. The admin area answers
   "not found" to everyone else.
+- An uploaded file is served only through `/files/{id}`, which answers "not found" unless the caller is
+  the owner, a member of a company that received an application carrying that file, or staff. Checked by
+  hand with each kind of account and signed out.
+- The applicants CSV is scoped to the caller's company like every other employer read.
 
 ### Input and output
 
@@ -34,6 +44,13 @@ work history and resumes, and attracts fake employers, so this is part of the pr
   shown. Links to them use `rel="noopener noreferrer nofollow"`.
 - JSON-LD is escaped so job text cannot close the script tag.
 - The embed widget builds its page with text nodes only and accepts only `http(s)` links.
+- **Uploads** are PDF only, 2 MB at most. The type is decided from the file's first bytes, not its name
+  or what the browser claims. Files are stored under a random id, never under the name typed, and are
+  sent back with `X-Content-Type-Options: nosniff`, no caching, and a file name reduced to plain letters.
+- **CSV export** prefixes cells that start with `=`, `+`, `-` or `@`, so a spreadsheet does not run text
+  typed by an applicant as a formula (`toCsv` in `lib/format.ts`, with tests).
+- Every response carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: SAMEORIGIN` and a
+  `Permissions-Policy` (`next.config.ts`).
 
 ### Marketplace trust
 
@@ -41,7 +58,12 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - Unverified companies can keep 3 jobs open at once.
 - A verification request needs only a phone number. GSTIN is optional by design.
 - Any signed-in person can report a job, once per job. Staff review reports, and can take a job down and
-  restore it. A job that is taken down disappears from search, the sitemap, the API and structured data.
+  restore it. A job that is taken down disappears from search, the sitemap, the API and structured data,
+  and its own page answers "not found".
+- Staff can **suspend a company**, with a reason that the employer sees. Its jobs come down, its careers
+  page and feed answer "not found", and it cannot publish until staff lift the suspension.
+- **Staff actions are recorded** in `audit_log` (who, what, which company or job, the reason) and listed
+  at the bottom of `/admin`.
 - Reports are private: the employer is told the reason category, not who reported.
 - The site says in several places that applying is free and nobody should pay for a job.
 
@@ -52,24 +74,29 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - A candidate's other profiles, and the list of other jobs they applied to, are never shown to an employer.
 - Recruiter notes are never shown to the candidate.
 - Pay marked private by the employer is not sent to browsers or the API.
+- Emails about applications and jobs can be switched off on the account page. Emails about the account
+  itself (confirmation, password reset) are always sent.
+- Deleting an account removes the person's profiles, applications, uploaded files, reports and
+  notifications. A company they own alone goes with them; one with other members must be emptied first.
 
 ## Missing, most important first
 
 | Gap | Risk | What it needs |
 | --- | --- | --- |
-| Email is not verified at sign-up | Someone can register with an address they do not own. An employer who adds that address to their team would give access to the wrong person | An email provider, then Better Auth's email verification |
-| No password reset | A person who forgets their password is locked out | An email provider |
+| Email confirmation and password reset are off until `SMTP_URL` is set | Without it, someone can register with an address they do not own, and a forgotten password locks the person out | An email service. See [DEPLOYMENT.md](DEPLOYMENT.md) |
 | Rate limiting counts in memory, per server | Weak once there is more than one instance. The public API and search have none | Redis or the host's rate limiting. See [DEPLOYMENT.md](DEPLOYMENT.md) |
-| No suspend for a company or a user | Staff can take down jobs one at a time only | New columns and admin actions |
-| No audit log | No record of who verified, took down or changed what | A table written by admin and employer actions |
-| No account deletion or data export screen | Required for privacy law, and expected by users | Two flows; the database already cascades correctly on delete |
-| No retention policy | Old applications and resumes are kept for ever | A policy, then a scheduled clean-up |
+| No suspend for a user | Staff can suspend a company, but not a candidate or an abusive reporter | A column on `user` and a check in `getUser` |
+| The audit log covers staff only | No record of what an employer's team changed | Call the same `audit` helper from employer actions |
+| No retention policy | Old applications are kept for ever. A resume that was replaced stays on disk until the account is deleted, because sent applications still point to it | A policy, then a scheduled clean-up |
+| No limit on how many files one account uploads | Each save with a new file stores up to 2 MB | A per-account count or size limit, with the clean-up above |
+| Uploads are not scanned | A PDF can still carry something harmful for the person who opens it | A scanning step before the file is offered to employers |
 | No privacy policy, terms or consent records | Needed before real users | Legal text, then a consent step at sign-up |
 | No two-factor sign-in for staff | An admin password is a single point of failure | Better Auth's two-factor plugin |
-| Resumes are outside links | The platform cannot protect, scan or delete them | File storage with private access and short-lived links |
+| Resume links are still allowed beside uploads | The platform cannot protect or delete what a link points to | Decide whether to drop the link field once uploads are on real storage |
+| Uploads sit on the server's disk | Lost on hosts without a permanent disk; not encrypted beyond the disk itself | Private object storage. See [DEPLOYMENT.md](DEPLOYMENT.md) |
 | No content checks on job text | Scam wording is caught only by reports | Keyword checks, then review of new unverified employers' first jobs |
 | No bot protection on forms | Automated sign-ups and reports | A challenge such as Cloudflare Turnstile |
-| No security headers policy | No Content-Security-Policy yet | See the framework's CSP guide in `node_modules/next/dist/docs/` |
+| No Content-Security-Policy | The basic headers are set; a CSP is not | See the framework's CSP guide in `node_modules/next/dist/docs/` |
 
 ## India's Digital Personal Data Protection Rules, 2025
 
@@ -80,7 +107,7 @@ The product is meant to meet them. Status against the main duties:
 | Tell people clearly what is collected and why | Not started (needs the privacy notice) |
 | Consent and a way to withdraw it | Not started |
 | Share data only for the purpose given | In place by design: data goes to an employer only on applying |
-| Let people see, correct and delete their data | Partly: profiles can be edited and deleted; no account deletion or export |
+| Let people see, correct and delete their data | In place: profiles can be edited and deleted; the account page has a data download and account deletion |
 | Keep data only as long as needed | Not started |
 | Protect data, and report breaches | Partly: access control is in place; no monitoring or breach process |
 | Contracts with companies that process applicant data | Not started (employer terms) |

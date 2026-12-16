@@ -2,7 +2,7 @@ import type { candidateProfile } from "@/db/schema";
 import { saveProfile } from "@/lib/candidate-actions";
 import { EDUCATION } from "@/lib/taxonomy";
 import { ActionForm } from "./action-form";
-import { input } from "./styles";
+import { input, link } from "./styles";
 import { Field, Options } from "./ui";
 
 /** Create or edit one professional profile. `next` returns the person to the job they were applying to. */
@@ -45,9 +45,32 @@ export function ProfileForm({
       <Field label="Languages (optional)" hint="Separate with commas.">
         <input name="languages" defaultValue={existing?.languages.join(", ")} placeholder="e.g. Bengali, Hindi, English" className={input} />
       </Field>
-      <Field label="Resume link (optional)" hint="A link to your resume, such as a Google Drive link. Many jobs do not need one.">
-        <input name="resumeUrl" type="url" maxLength={300} defaultValue={existing?.resumeUrl ?? ""} placeholder="https://" className={input} />
-      </Field>
+      <fieldset className="space-y-4 rounded-xl border border-border p-4">
+        <legend className="px-1 text-sm font-medium">Resume (optional)</legend>
+        <p className="text-sm text-muted">Many jobs do not need one. Upload a PDF, or paste a link to it.</p>
+        {existing?.resumeFileId && (
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <a href={`/files/${existing.resumeFileId}`} target="_blank" rel="noopener" className={link}>
+              View your uploaded resume
+            </a>
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="checkbox" name="removeResume" className="size-4 accent-brand" />
+              Remove it
+            </label>
+          </p>
+        )}
+        <Field label={existing?.resumeFileId ? "Replace it with another PDF" : "Upload a PDF"} hint="Up to 2 MB.">
+          <input
+            name="resume"
+            type="file"
+            accept="application/pdf"
+            className={`${input} file:mr-3 file:rounded-full file:border-0 file:bg-subtle file:px-3 file:py-1.5 file:text-sm file:font-medium`}
+          />
+        </Field>
+        <Field label="Or a link to your resume" hint="For example a Google Drive link.">
+          <input name="resumeUrl" type="url" maxLength={300} defaultValue={existing?.resumeUrl ?? ""} placeholder="https://" className={input} />
+        </Field>
+      </fieldset>
     </ActionForm>
   );
 }

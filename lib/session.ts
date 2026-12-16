@@ -6,6 +6,7 @@ import { cache } from "react";
 import { company, companyMember, platformAdmin } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { mailConfigured } from "@/lib/mailer";
 
 /** The signed-in user, or null. Deduplicated within one request. */
 export const getUser = cache(async () => {
@@ -44,6 +45,12 @@ export async function requireWorkspace() {
   if (!workspace) redirect("/employer"); // company onboarding lives there
   return workspace;
 }
+
+/**
+ * Whether this person still has to confirm their email before hiring actions.
+ * Always false while email is switched off, because then nobody can confirm anything.
+ */
+export const needsEmailVerification = (user: { emailVerified: boolean }) => mailConfigured && !user.emailVerified;
 
 /** Whether the signed-in user is platform staff (a row in platform_admin). */
 export const isAdmin = cache(async () => {

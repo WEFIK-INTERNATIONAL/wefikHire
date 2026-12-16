@@ -2,7 +2,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { Suspense } from "react";
 import { notification } from "@/db/schema";
-import { signOut } from "@/lib/auth-actions";
 import { db } from "@/lib/db";
 import { SITE_NAME } from "@/lib/format";
 import { getUser, isAdmin } from "@/lib/session";
@@ -104,11 +103,9 @@ async function AccountLinks() {
           </span>
         )}
       </Link>
-      <form action={signOut}>
-        <button type="submit" className={navLink}>
-          Sign out
-        </button>
-      </form>
+      <Link href="/account" className={navLink}>
+        Account
+      </Link>
     </>
   );
 }

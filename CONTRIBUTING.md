@@ -31,7 +31,12 @@ from `db/seed.ts`:
 | Hire | Employer opens the job's applicants, adds a note, moves the stage. The candidate gets a notification |
 | Post | Employer posts a job with a question. It appears on the home page and in `/api/v1/companies/<company>/jobs` |
 | Close | Employer closes a job. It leaves search and the sitemap; its page says closed |
-| Moderate | Candidate reports a job. Admin takes it down at `/admin`, then restores it |
+| Moderate | Candidate reports a job. Admin takes it down at `/admin`: its page and `/api/v1/jobs/<slug>` say "not found". Admin restores it |
+| Suspend | Admin suspends the company with a reason. Its jobs leave search, its careers page says "not found", the employer sees the reason and cannot publish. Admin lifts it and everything returns |
+| Email | Create a new account. The confirmation email is at http://localhost:8025. Before clicking it, creating a company is refused; after, it works |
+| Password | "Forgot your password?" on the sign-in page. Use the emailed link once; a second use fails |
+| Resume | Candidate uploads a PDF on a profile and applies with it. The employer opens it from the applicant list. A third account opening the same `/files/<id>` gets "not found" |
+| Account | Switch emails off on `/account`; a stage change then sends no email. "Download my data" returns a file. Delete a throwaway account by typing DELETE |
 | Verify | Employer requests verification. Admin approves. The badge appears |
 | Tenancy | Signed in as one company, open another company's `/employer/jobs/<id>`. It must say "not found" |
 | Widget | Serve `examples/static-site` on another port. Jobs load, search works |

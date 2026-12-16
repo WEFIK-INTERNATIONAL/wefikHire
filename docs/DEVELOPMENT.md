@@ -8,7 +8,7 @@ How to run wefikHire, where to put new code, and the rules that keep it working.
 Needs Node.js 22 or newer, pnpm, and Docker.
 
 ```bash
-docker compose up -d        # PostgreSQL on 127.0.0.1:54329
+docker compose up -d        # PostgreSQL on 127.0.0.1:54329, and a mail catcher on 127.0.0.1:8025
 cp .env.example .env        # then set BETTER_AUTH_SECRET: openssl rand -base64 32
 pnpm install
 pnpm db:migrate
@@ -16,9 +16,16 @@ pnpm db:seed                # demo employer, candidate, admin and six jobs
 pnpm dev                    # http://localhost:3000
 ```
 
+**Email in development.** `.env.example` points `SMTP_URL` at Mailpit, the mail catcher started by
+`docker compose`. Nothing leaves your machine: every email the app sends appears at
+http://localhost:8025. A new account you create will be asked to confirm its email, so open that inbox
+and click the link. To work with email switched off, remove `SMTP_URL` from `.env`.
+
+**Uploads in development** are written to `.data/uploads/`, which git ignores.
+
 The demo sign-ins are at the top of [db/seed.ts](../db/seed.ts): an employer who owns a verified company,
-a candidate with two profiles, and a platform admin. The seed can be run again safely and refuses to run
-in production.
+a candidate with two profiles, and a platform admin. All three are marked as having confirmed their
+email. The seed can be run again safely and refuses to run in production.
 
 ## Commands
 
@@ -43,7 +50,10 @@ Before you push: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 | --- | --- |
 | A page | `app/(main)/<route>/page.tsx` (centred layout). Only the home page lives outside `(main)` |
 | A public JSON endpoint | `app/api/v1/<...>/route.ts` |
-| Something that writes | A server action in `lib/employer-actions.ts`, `lib/candidate-actions.ts` or `lib/admin-actions.ts` |
+| Something that writes | A server action in `lib/employer-actions.ts`, `lib/candidate-actions.ts`, `lib/admin-actions.ts` or `lib/account-actions.ts` |
+| A file the person downloads | A `route.ts` beside the page it belongs to, with the same access check as that page (see `app/files/[id]/route.ts`) |
+| Sending an email | Usually `notify` (below). For anything else, `sendMail` from `lib/mailer.ts` |
+| Reading or writing an uploaded file | `lib/storage.ts`, and only there |
 | A cached public query | `lib/jobs.ts` |
 | A form's rules | A schema in `lib/validation.ts` |
 | A list of choices | `lib/taxonomy.ts` |
@@ -143,8 +153,30 @@ colour values in components. Every control needs a label, a visible focus state 
 ### Add a notification
 
 Call `notify`, `notifyCompany` or `notifyAdmins` from the server action after the write succeeds. Give it
-a title that makes sense on its own and an `href` that starts with `/`. Add the event to the table in
+a title that makes sense on its own and an `href` that starts with `/`. The title becomes the email's
+subject and the body its text, so write both to be read out of context. Add the event to the table in
 [ARCHITECTURE.md](ARCHITECTURE.md#notifications).
+
+### Accept another kind of upload
+
+1. Add the checks beside `isPdf` in `lib/storage.ts`: a size limit, and a test of the file's first bytes.
+   Never trust the file name or the type the browser reports.
+2. Store it the way `storeResume` in `lib/candidate-actions.ts` does: `putFile` under a new random id,
+   then a `file` row.
+3. Decide who may open it and add that case to `app/files/[id]/route.ts`. Anyone not covered must get
+   "not found".
+4. If the file can be bigger than 2 MB, raise `bodySizeLimit` in `next.config.ts` and read "Uploads" in
+   [DEPLOYMENT.md](DEPLOYMENT.md) first.
+
+### Record a staff action
+
+Call `audit(admin, "What happened", targetName, detail)` in `lib/admin-actions.ts` after the write. It
+shows at the bottom of `/admin`.
+
+### Gate an action on a confirmed email
+
+`if (needsEmailVerification(user)) return { error: "..." }` after `requireUser`. Use it for actions that
+put something in front of other people. Do not use it for browsing or applying.
 
 ### Add an icon
 
@@ -157,8 +189,9 @@ uses the same way.
 
 ## Testing
 
-- **Unit tests** cover the pure logic: validation, formatting, redirects, structured data. Add a case when
-  you add a rule.
+- **Unit tests** cover the pure logic: validation, formatting, redirects, structured data, CSV output and
+  the upload checks. Add a case when you add a rule.
+- **Every push** runs lint, typecheck, tests and build in `.github/workflows/ci.yml`.
 - **Flows** (sign in, post, apply, moderate) have been checked by hand in the browser, not by automated
   tests. End-to-end tests are on the [roadmap](ROADMAP.md).
 - To check a flow by hand, use the three demo accounts and the checklist in
@@ -174,6 +207,12 @@ uses the same way.
   Next.js.
 - **Streaming hides errors from the status code.** A missing job renders the "not found" page with status
   200. That is expected with this rendering model.
+- **New accounts cannot create a company or publish until their email is confirmed**, when `SMTP_URL` is
+  set. If a test account seems stuck, open http://localhost:8025 and click its link.
+- **Email is sent after the response.** A notification email arrives a moment after the page updates, and
+  a failure appears only in the server log.
+- **`lib/storage.ts` marks its file paths with `turbopackIgnore` comments.** Without them the build
+  traces the whole project into the server bundle and warns. Keep them when editing.
 - **The header bell count** is read on each request; it does not update live while a page is open.
 - **A constant exported from a `"use client"` file is not that constant on the server.** A server file
   that imports it gets a placeholder function. Put shared constants in a plain module such as

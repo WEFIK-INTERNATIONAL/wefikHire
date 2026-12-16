@@ -12,7 +12,7 @@ const headers = {
 export async function GET(request: Request, { params }: RouteContext<"/api/v1/companies/[slug]/jobs">) {
   const { slug } = await params;
   const company = await getCompanyBySlug(slug);
-  if (!company) return Response.json({ error: "Company not found" }, { status: 404, headers });
+  if (!company || company.suspendedAt) return Response.json({ error: "Company not found" }, { status: 404, headers });
 
   const query = new URL(request.url).searchParams;
   const result = await searchJobs({

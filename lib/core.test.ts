@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatSalary, safeNext, slugify, splitList } from "./format";
+import { formatSalary, safeNext, slugify, splitList, toCsv } from "./format";
+import { isPdf, safeFileName } from "./storage";
 import { jobPostingJsonLd, jsonLdScript } from "./jsonld";
 import { jobInput, memberInput, parseForm, profileInput, reportInput, verificationInput } from "./validation";
 
@@ -140,4 +141,20 @@ test("team and report forms reject values outside their lists", () => {
 
   assert.ok(parseForm(reportInput, form({ reason: "asks_for_money" })).ok);
   assert.equal(parseForm(reportInput, form({ reason: "spam" })).ok, false);
+});
+
+test("toCsv quotes awkward cells and defuses spreadsheet formulas", () => {
+  assert.equal(toCsv([["Name", "Note"], ["Asha, R", 'said "hi"']]), 'Name,Note\r\n"Asha, R","said ""hi"""');
+  assert.equal(toCsv([["=HYPERLINK(1)", "+919876543210", "-5", "@x", 7, null]]), "'=HYPERLINK(1),'+919876543210,'-5,'@x,7,");
+});
+
+test("resume uploads are checked by content, and download names are made safe", () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  assert.equal(isPdf(bytes("%PDF-1.7 ...")), true);
+  assert.equal(isPdf(bytes("<html>not a pdf</html>")), false);
+  assert.equal(isPdf(bytes("%PDF")), false);
+  assert.equal(safeFileName('../../etc/passwd".pdf'), "etcpasswd.pdf");
+  assert.equal(safeFileName("My Resume (final).PDF"), "My Resume final.pdf");
+  assert.equal(safeFileName("résumé.pdf"), "rsum.pdf");
+  assert.equal(safeFileName("...."), "resume.pdf");
 });
