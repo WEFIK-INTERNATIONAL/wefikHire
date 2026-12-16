@@ -5,11 +5,11 @@ What changed, newest first. Add an entry in the same change that ships the work.
 ## Unreleased
 
 ### Changed
-- **Open Door mark** — new brand identity for wefikHire: an arch gateway with flared legs and a
-  lintel crossbar, communicating a threshold and new start through evenodd negative space. Three
-  SVG variants (light `#121f04`, dark `#a3e635`, mono `#000000`) in `public/brand/`. PNG sizes
-  32–512 px × 3 variants. Browser favicon (`app/icon.svg`) updated to the arch on a deep green
-  rounded-square tile. Brand page copy updated at `/brand`.
+- **W mark** — original brand identity for wefikHire: four bold pillars with two deep half-ellipse
+  scoops between them form a W letterform representing worker and employer ("Pillars & Scoops"
+  geometry). Three SVG variants (light `#121f04`, dark `#a3e635`, mono `#000000`) in
+  `public/brand/`. PNG sizes 32–512 px × 3 variants. Browser favicon (`app/icon.svg`) updated to
+  the W on a deep green rounded-square tile. Brand page at `/brand` updated.
 
 ### Added
 
