@@ -131,6 +131,7 @@ export async function saveProfile(
   } else {
     await db.insert(candidateProfile).values({ ...values, userId: user.id });
   }
+  await dropUnusedFiles(user.id);
   // After creating a profile from a job page, go back to that job to finish applying.
   redirect(safeNext(formData.get("next"), "/candidate/profiles"));
 }
