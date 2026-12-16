@@ -20,6 +20,21 @@ resemblance and turns the volume down:
 Sources: the colours, radii, easing curve and pill shapes were read from wefik.in's own stylesheets on
 15 Dec 2026. No other sites were compared.
 
+## Logo mark
+
+The **Hi mark** (`public/brand/mark.svg`) is wefikHire's own identity — distinct from WEFIK. It is an
+asymmetric H where the right stem carries a floating dot, reading as "Hi", the first word of "Hire" and
+of every new connection. The tapered crossbar rises left-to-right like a wave.
+
+| Variant | File | Use |
+| --- | --- | --- |
+| Light | `public/brand/mark.svg` | On `background`, `card`, or white |
+| Dark | `public/brand/mark-dark.svg` | On `deep` (#121f04) |
+| Mono | `public/brand/mark-mono.svg` | Single-colour print, embossing |
+
+PNGs at 32, 64, 128, 256 and 512 px are pre-generated in `public/brand/`. The brand asset library is
+at `/brand`.
+
 ## Colour
 
 Components use the token names, never raw values. Light is the default for every visitor; dark is opt-in
