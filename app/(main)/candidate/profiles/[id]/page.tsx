@@ -8,6 +8,7 @@ import { PageHeading } from "@/components/ui";
 import { candidateProfile } from "@/db/schema";
 import { deleteProfile } from "@/lib/candidate-actions";
 import { db } from "@/lib/db";
+import { aiConfigured } from "@/lib/resume-ai";
 import { requireUser } from "@/lib/session";
 import { isUuid } from "@/lib/validation";
 
@@ -35,9 +36,9 @@ async function Content({ params }: PageProps<"/candidate/profiles/[id]">) {
   if (!existing) notFound();
 
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="mx-auto max-w-2xl">
       <PageHeading title="Edit profile" />
-      <ProfileForm existing={existing} />
+      <ProfileForm existing={existing} canReadResume={aiConfigured} />
       <form action={deleteProfile.bind(null, existing.id)} className="mt-10 border-t border-border pt-6">
         <p className="mb-3 text-sm text-muted">
           Deleting a profile does not change applications you already sent with it.

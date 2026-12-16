@@ -124,6 +124,19 @@ export const REVIEW_STATUS = {
   rejected: "Not approved",
 } as const;
 
+export const INTERVIEW_MODE = {
+  phone: "Phone call",
+  video: "Video call",
+  in_person: "In person",
+} as const;
+
+export const INTERVIEW_STATUS = {
+  proposed: "Waiting for reply",
+  accepted: "Confirmed",
+  declined: "Cannot attend",
+  cancelled: "Cancelled",
+} as const;
+
 // Roles that may add, change and remove team members.
 export const TEAM_ADMIN_ROLES: readonly (keyof typeof MEMBER_ROLE)[] = ["owner"];
 

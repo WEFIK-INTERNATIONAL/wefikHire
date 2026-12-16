@@ -17,6 +17,8 @@ import { user } from "./auth-schema";
 import {
   COMPANY_TYPE,
   EMPLOYMENT_TYPE,
+  INTERVIEW_MODE,
+  INTERVIEW_STATUS,
   JOB_STATUS,
   MEMBER_ROLE,
   REPORT_REASON,
@@ -44,6 +46,8 @@ export const applicationStage = pgEnum("application_stage", keys(STAGE));
 export const reportReason = pgEnum("report_reason", keys(REPORT_REASON));
 export const reportStatus = pgEnum("report_status", keys(REPORT_STATUS));
 export const reviewStatus = pgEnum("review_status", keys(REVIEW_STATUS));
+export const interviewMode = pgEnum("interview_mode", keys(INTERVIEW_MODE));
+export const interviewStatus = pgEnum("interview_status", keys(INTERVIEW_STATUS));
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at("created_at").notNull().defaultNow();
@@ -67,6 +71,9 @@ export const company = pgTable("company", {
   about: text("about"),
   website: text("website"),
   city: text("city").notNull(),
+  // A public image. The bytes live in storage under logoKey and are served by /logos/[key].
+  logoKey: text("logo_key"),
+  logoType: text("logo_type"),
   verification: verificationLevel("verification").notNull().default("unverified"),
   // Set by a platform admin. A suspended company cannot publish, and its jobs are taken down.
   suspendedAt: at("suspended_at"),
@@ -92,11 +99,32 @@ export const companyMember = pgTable(
   ],
 );
 
+/**
+ * Someone asked to join a hiring team before they had a confirmed account. They see it on /employer
+ * once they sign in with this email, and accept or decline there.
+ */
+export const companyInvitation = pgTable(
+  "company_invitation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: memberRole("role").notNull(),
+    invitedBy: text("invited_by").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("company_invitation_company_email_idx").on(t.companyId, t.email), index("company_invitation_email_idx").on(t.email)],
+);
+
 export type ScreeningQuestion = {
   id: string;
   label: string;
-  type: "text" | "yes_no";
+  type: "text" | "yes_no" | "choice";
   required: boolean;
+  /** The answers to choose from. Only for type "choice". */
+  options?: string[];
 };
 
 export const job = pgTable(
@@ -169,6 +197,15 @@ export const file = pgTable(
   (t) => [index("file_owner_idx").on(t.ownerId)],
 );
 
+/** One job in a person's work history. Dates are free text: many people remember only a year. */
+export type WorkEntry = {
+  role: string;
+  company: string;
+  start: string;
+  end: string;
+  details: string;
+};
+
 /** One account can hold several professional identities, each with its own resume. */
 export const candidateProfile = pgTable(
   "candidate_profile",
@@ -183,8 +220,11 @@ export const candidateProfile = pgTable(
     city: text("city").notNull(),
     experienceYears: integer("experience_years").notNull().default(0),
     education: text("education").notNull().default("none"),
+    // The highest qualification in the person's own words, e.g. "B.Com, University of Calcutta, 2021".
+    qualification: text("qualification"),
     skills: textList("skills"),
     languages: textList("languages"),
+    workHistory: jsonb("work_history").$type<WorkEntry[]>().notNull().default([]),
     resumeUrl: text("resume_url"),
     // An uploaded PDF. A profile may have this, a link in resumeUrl, both or neither.
     resumeFileId: uuid("resume_file_id").references(() => file.id, { onDelete: "set null" }),
@@ -207,8 +247,10 @@ export type ProfileSnapshot = {
   skills: string[];
   languages: string[];
   resumeUrl: string | null;
-  /** Missing on applications sent before uploads existed. */
+  /** The rest are missing on applications sent before these fields existed. */
   resumeFileId?: string | null;
+  qualification?: string | null;
+  workHistory?: WorkEntry[];
 };
 
 export const application = pgTable(
@@ -329,9 +371,34 @@ export const applicationNote = pgTable(
     authorId: text("author_id").references(() => user.id, { onDelete: "set null" }),
     authorName: text("author_name").notNull(),
     body: text("body").notNull(),
+    // 1 to 5, or null for a note without a score.
+    rating: integer("rating"),
     createdAt: createdAt(),
   },
   (t) => [index("application_note_application_idx").on(t.applicationId)],
+);
+
+/** One interview with an applicant. The employer proposes it; the candidate accepts or declines. */
+export const interview = pgTable(
+  "interview",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => application.id, { onDelete: "cascade" }),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    startsAt: at("starts_at").notNull(),
+    minutes: integer("minutes").notNull(),
+    mode: interviewMode("mode").notNull(),
+    // An address, a meeting link or who will call, depending on the mode.
+    place: text("place").notNull(),
+    note: text("note"),
+    status: interviewStatus("status").notNull().default("proposed"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("interview_application_idx").on(t.applicationId), index("interview_company_idx").on(t.companyId, t.startsAt)],
 );
 
 export const savedJob = pgTable(
@@ -346,6 +413,71 @@ export const savedJob = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.jobId] })],
+);
+
+/** A saved search. When a job that matches is first published, the person is notified. */
+export const jobAlert = pgTable(
+  "job_alert",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    filters: jsonb("filters").$type<AlertFilters>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("job_alert_user_label_idx").on(t.userId, t.label)],
+);
+
+/** The part of a job search that can be saved. Same names and meaning as JobFilters in lib/jobs.ts. */
+export type AlertFilters = {
+  q?: string;
+  city?: string;
+  type?: string;
+  arrangement?: string;
+  category?: string;
+  industry?: string;
+  minPay?: number;
+  fresher?: boolean;
+};
+
+/** One row per resume read by the AI service. Counted to keep the bill within limits. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("ai_usage_created_idx").on(t.createdAt)],
+);
+
+/** A person platform staff have blocked. While the row exists they cannot sign in. */
+export const userSuspension = pgTable("user_suspension", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdAt: createdAt(),
+});
+
+/** A message to platform staff from the Contact page. */
+export const supportRequest = pgTable(
+  "support_request",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    subject: text("subject").notNull(),
+    message: text("message").notNull(),
+    resolvedAt: at("resolved_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("support_request_open_idx").on(t.resolvedAt, t.createdAt)],
 );
 
 /** Per-user preferences. A missing row means the defaults. */

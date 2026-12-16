@@ -1,44 +1,79 @@
 "use server";
 
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, gt, isNull, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { application, candidateProfile, file, job, jobReport, notification, savedJob } from "@/db/schema";
+import { aiUsage, application, candidateProfile, file, job, jobReport, notification, savedJob } from "@/db/schema";
 import { db } from "@/lib/db";
-import { safeNext } from "@/lib/format";
+import { MAX_RESUME_BYTES, safeNext } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
 import { notifyAdmins, notifyCompany } from "@/lib/notifications";
+import { type ProfileDraft, aiConfigured, readResumePdf } from "@/lib/resume-ai";
 import { requireUser } from "@/lib/session";
-import { MAX_RESUME_BYTES, isPdf, putFile } from "@/lib/storage";
+import { isPdf, putFile } from "@/lib/storage";
 import { REPORT_REASON } from "@/lib/taxonomy";
 import { type FormState, isUuid, parseForm, profileInput, reportInput } from "@/lib/validation";
 
 const MAX_PROFILES = 10;
 const MAX_ANSWER_LENGTH = 1000;
 
-/**
- * Save an uploaded resume, if the form carried one. Returns the new file's id, nothing when no file
- * was chosen, or a message to show.
- * ponytail: a replaced resume is kept, because applications already sent still point to it. Old files
- * go only when the account is deleted. Add a clean-up when a retention policy exists.
- */
-async function storeResume(ownerId: string, upload: FormDataEntryValue | null): Promise<{ fileId?: string; error?: string }> {
+/** The bytes of an uploaded resume: nothing when no file was chosen, or a message when it is not acceptable. */
+async function checkResume(upload: FormDataEntryValue | null): Promise<{ bytes?: Uint8Array; error?: string }> {
   if (!(upload instanceof File) || upload.size === 0) return {};
   if (upload.size > MAX_RESUME_BYTES) return { error: "The resume must be 2 MB or smaller." };
   const bytes = new Uint8Array(await upload.arrayBuffer());
-  if (!isPdf(bytes)) return { error: "The resume must be a PDF file." };
+  return isPdf(bytes) ? { bytes } : { error: "The resume must be a PDF file." };
+}
 
+/**
+ * Keep an already checked resume and return the new file's id.
+ * ponytail: a replaced resume is kept, because applications already sent still point to it. Old files
+ * go only when the account is deleted. Add a clean-up when a retention policy exists.
+ */
+async function storeResume(ownerId: string, name: string, bytes: Uint8Array) {
   const id = crypto.randomUUID();
   await putFile(id, bytes);
   await db.insert(file).values({
     id,
     ownerId,
-    name: upload.name.slice(0, 200) || "resume.pdf",
+    name: name.slice(0, 200) || "resume.pdf",
     size: bytes.length,
     contentType: "application/pdf",
     storageKey: id,
   });
-  return { fileId: id };
+  return id;
+}
+
+// Each reading costs money, so both one person and the whole site have a daily ceiling.
+const READS_PER_PERSON = 10;
+const READS_PER_DAY = 1000;
+
+/**
+ * Read a resume PDF with AI and return values for the profile form. Nothing is saved here:
+ * the file is stored only when the person saves the profile.
+ */
+export async function readResume(formData: FormData): Promise<{ draft: ProfileDraft } | { error: string }> {
+  const user = await requireUser("/candidate");
+  if (!aiConfigured) return { error: "Filling in from a resume is switched off. Please fill in the form yourself." };
+  const { bytes, error } = await checkResume(formData.get("resume"));
+  if (!bytes) return { error: error ?? "Choose a PDF first." };
+
+  // Counted before the check, so several requests at once cannot all slip under the limit.
+  const [use] = await db.insert(aiUsage).values({ userId: user.id }).returning({ id: aiUsage.id });
+  const [{ mine, all }] = await db
+    .select({ mine: sql<number>`count(*) filter (where ${aiUsage.userId} = ${user.id})::int`, all: sql<number>`count(*)::int` })
+    .from(aiUsage)
+    .where(gt(aiUsage.createdAt, sql`now() - interval '1 day'`));
+  if (mine > READS_PER_PERSON || all > READS_PER_DAY) {
+    await db.delete(aiUsage).where(eq(aiUsage.id, use.id));
+    return {
+      error:
+        mine > READS_PER_PERSON
+          ? `You can have ${READS_PER_PERSON} resumes read in a day. Please fill in the form yourself, or try again tomorrow.`
+          : "Many resumes are being read today. Please fill in the form yourself, or try again tomorrow.",
+    };
+  }
+  return readResumePdf(bytes);
 }
 
 /** Create a profile (profileId null) or update one of the user's own profiles. */
@@ -54,23 +89,32 @@ export async function saveProfile(
   if (!parsed.ok) return { error: parsed.error };
 
   // A newly uploaded resume replaces the current one; ticking "Remove it" clears it.
-  const upload = await storeResume(user.id, formData.get("resume"));
-  if (upload.error) return { error: upload.error };
+  const upload = formData.get("resume");
+  const { bytes, error } = await checkResume(upload);
+  if (error) return { error };
+
+  // Checked before the file is stored, so a refused form leaves nothing behind.
+  if (profileId) {
+    const mine = await db.$count(candidateProfile, and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)));
+    if (!mine) return { error: "Profile not found." };
+  } else if ((await db.$count(candidateProfile, eq(candidateProfile.userId, user.id))) >= MAX_PROFILES) {
+    return { error: `You can keep up to ${MAX_PROFILES} profiles.` };
+  }
+
   const values = {
     ...parsed.data,
-    ...(upload.fileId ? { resumeFileId: upload.fileId } : formData.get("removeResume") === "on" ? { resumeFileId: null } : {}),
+    ...(bytes
+      ? { resumeFileId: await storeResume(user.id, (upload as File).name, bytes) }
+      : formData.get("removeResume") === "on"
+        ? { resumeFileId: null }
+        : {}),
   };
-
   if (profileId) {
-    const updated = await db
+    await db
       .update(candidateProfile)
       .set(values)
-      .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)))
-      .returning({ id: candidateProfile.id });
-    if (!updated[0]) return { error: "Profile not found." };
+      .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)));
   } else {
-    const existing = await db.$count(candidateProfile, eq(candidateProfile.userId, user.id));
-    if (existing >= MAX_PROFILES) return { error: `You can keep up to ${MAX_PROFILES} profiles.` };
     await db.insert(candidateProfile).values({ ...values, userId: user.id });
   }
   // After creating a profile from a job page, go back to that job to finish applying.
@@ -145,6 +189,8 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
         languages: profile.languages,
         resumeUrl: profile.resumeUrl,
         resumeFileId: profile.resumeFileId,
+        qualification: profile.qualification,
+        workHistory: profile.workHistory,
       },
       answers,
     })

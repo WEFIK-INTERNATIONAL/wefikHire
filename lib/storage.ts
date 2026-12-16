@@ -24,8 +24,6 @@ export const getFile = (key: string) => readFile(/*turbopackIgnore: true*/ locat
 
 export const deleteFile = (key: string) => rm(/*turbopackIgnore: true*/ locate(key), { force: true });
 
-export const MAX_RESUME_BYTES = 2 * 1024 * 1024;
-
 /** True when the bytes start like a PDF. The browser's stated file type is not trusted. */
 export const isPdf = (bytes: Uint8Array) =>
   bytes.length > 5 && String.fromCharCode(...bytes.subarray(0, 5)) === "%PDF-";

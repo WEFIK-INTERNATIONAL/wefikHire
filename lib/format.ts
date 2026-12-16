@@ -8,6 +8,12 @@ export const SITE_NAME = "wefikHire";
  * as a placeholder function.
  */
 export const THEME_KEY = "theme";
+
+/** Limits shown in the browser and enforced on the server, so they live where both can read them. */
+export const MAX_RESUME_BYTES = 2 * 1024 * 1024;
+export const MAX_LOGO_BYTES = 1024 * 1024;
+export const MAX_WORK_ENTRIES = 10;
+
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
 /** URL-safe ASCII slug. Returns "" for titles with no Latin characters; callers supply a fallback. */

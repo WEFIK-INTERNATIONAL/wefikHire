@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isHttpUrl, splitList } from "./format";
+import { MAX_WORK_ENTRIES, isHttpUrl, splitList } from "./format";
 import {
   COMPANY_TYPE,
   EDUCATION,
@@ -67,14 +67,17 @@ const optionalLink = z
 const oneOf = <T extends Record<string, string>>(labels: T, label: string) =>
   z.enum(keys(labels), `Choose a valid ${label}`);
 
+/** A list edited in the browser and submitted as one JSON field. An absent field is an empty list. */
+const parseJsonList = (value: unknown) => {
+  try {
+    return JSON.parse(typeof value === "string" && value ? value : "[]");
+  } catch {
+    return undefined;
+  }
+};
+
 const questions = z.preprocess(
-  (value) => {
-    try {
-      return JSON.parse(typeof value === "string" && value ? value : "[]");
-    } catch {
-      return undefined;
-    }
-  },
+  parseJsonList,
   z
     .array(
       z.object({
@@ -146,25 +149,47 @@ export const companyInput = z.object({
   website: optionalLink,
 });
 
+/** An Indian mobile number without spaces or dashes, or null when the text is not one. */
+export const cleanMobile = (value: string) => {
+  const digits = value.replace(/[\s-]/g, "");
+  return /^(\+91)?[6-9]\d{9}$/.test(digits) ? digits : null;
+};
+
+const indianMobile = z.string("Phone number is required").transform((value, context) => {
+  const phone = cleanMobile(value);
+  if (!phone) context.addIssue({ code: "custom", message: "Enter a valid 10-digit mobile number" });
+  return phone ?? "";
+});
+
+const workHistory = z.preprocess(
+  parseJsonList,
+  z
+    .array(
+      z.object({
+        role: required("Job title in your work history", 100),
+        company: z.string().trim().max(100),
+        start: z.string().trim().max(20),
+        end: z.string().trim().max(20),
+        details: z.string().trim().max(500),
+      }),
+      "Your work history could not be read",
+    )
+    .max(MAX_WORK_ENTRIES, `You can list up to ${MAX_WORK_ENTRIES} jobs`),
+);
+
 export const profileInput = z.object({
   title: required("Profile title", 80),
   summary: optional(1000),
-  phone: z
-    .string("Phone number is required")
-    .transform((value) => value.replace(/[\s-]/g, ""))
-    .refine((value) => /^(\+91)?[6-9]\d{9}$/.test(value), "Enter a valid 10-digit mobile number"),
+  phone: indianMobile,
   city: required("City", 80),
   experienceYears: int("Experience", 0, 60),
   education: oneOf(EDUCATION, "education level"),
+  qualification: optional(160),
   skills: list,
   languages: list,
+  workHistory,
   resumeUrl: optionalLink,
 });
-
-const indianMobile = z
-  .string("Phone number is required")
-  .transform((value) => value.replace(/[\s-]/g, ""))
-  .refine((value) => /^(\+91)?[6-9]\d{9}$/.test(value), "Enter a valid 10-digit mobile number");
 
 /** What an employer sends when asking to be verified. Only the phone number is compulsory. */
 export const verificationInput = z.object({

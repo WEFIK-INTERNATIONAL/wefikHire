@@ -12,11 +12,14 @@ export function ActionForm({
   action,
   submitLabel,
   className = "space-y-5",
+  busy = false,
   children,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>;
   submitLabel: string;
   className?: string;
+  /** Holds the submit button back while the form is being changed by something else. */
+  busy?: boolean;
   children: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -36,7 +39,7 @@ export function ActionForm({
       <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm font-medium text-danger empty:hidden">
         {state?.error}
       </p>
-      <button type="submit" disabled={pending} className={button}>
+      <button type="submit" disabled={pending || busy} className={button}>
         {pending ? "Please wait…" : submitLabel}
       </button>
     </form>

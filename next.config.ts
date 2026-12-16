@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // Profile forms carry a resume PDF of up to 2 MB (MAX_RESUME_BYTES in lib/storage.ts).
+    // Profile forms carry a resume PDF of up to 2 MB (MAX_RESUME_BYTES in lib/format.ts).
     serverActions: { bodySizeLimit: "3mb" },
   },
   async headers() {
