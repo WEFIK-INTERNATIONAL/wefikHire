@@ -4,16 +4,18 @@ import { Suspense } from "react";
 import Loading from "@/app/loading";
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { button, card, input, link } from "@/components/styles";
-import { Badge, EmptyState, Field, Options, PageHeading, VerifiedBadge } from "@/components/ui";
+import { CompanyFields } from "@/components/company-fields";
+import { Icon } from "@/components/icons";
+import { button, buttonQuiet, card, link } from "@/components/styles";
+import { Badge, CompanyAvatar, EmptyState, PageHeading, VerifiedBadge } from "@/components/ui";
 import { VerifyEmailBanner } from "@/components/verify-banner";
-import { application, job } from "@/db/schema";
+import { application, companyInvitation, company as companyTable, job } from "@/db/schema";
 import { db } from "@/lib/db";
-import { createCompany } from "@/lib/employer-actions";
-import { SITE_URL, formatDate } from "@/lib/format";
+import { answerInvitation, createCompany } from "@/lib/employer-actions";
+import { formatDate } from "@/lib/format";
 import { isLive } from "@/lib/jobs";
-import { getWorkspace, requireUser } from "@/lib/session";
-import { COMPANY_TYPE, JOB_STATUS } from "@/lib/taxonomy";
+import { getWorkspace, needsEmailVerification, requireUser } from "@/lib/session";
+import { JOB_STATUS, MEMBER_ROLE } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "Hire", robots: { index: false } };
 
@@ -33,6 +35,7 @@ async function Content() {
     return (
       <>
         <VerifyEmailBanner user={user} />
+        <Invitations user={user} />
         <CompanyOnboarding />
       </>
     );
@@ -71,38 +74,24 @@ async function Content() {
         </Link>
       </PageHeading>
 
-      <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {company.verification === "unverified" ? (
-          <Link href="/employer/verification" className={link}>
-            Get verified
-          </Link>
-        ) : (
-          <VerifiedBadge level={company.verification} />
-        )}
-        <Link href="/employer/team" className={link}>
-          Team
-        </Link>
+      <p className="-mt-3 mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <VerifiedBadge level={company.verification} />
         <Link href={`/companies/${company.slug}`} className={link}>
           Your careers page
         </Link>
-        <Link href="/employer/insights" className={link}>
-          Insights
+        <Link href="/employer/company" className={link}>
+          Show these jobs on your website
         </Link>
-        <a href={`/api/v1/companies/${company.slug}/jobs`} className={link}>
-          Jobs feed (JSON)
-        </a>
       </p>
 
-      <details className={`${card} mb-8 px-4`}>
-        <summary className="min-h-11 cursor-pointer content-center font-medium">Show these jobs on your own website</summary>
-        <p className="text-sm text-muted">
-          Paste this into your site where the jobs should appear. It works on any website and stays up to date.
-        </p>
-        {/* select-all: one tap selects the whole snippet, ready to copy. */}
-        <pre className="my-4 select-all overflow-x-auto rounded-lg bg-subtle p-3 text-sm">
-          <code>{`<div data-hiring-board data-company="${company.slug}"></div>\n<script src="${SITE_URL}/embed/v1/widget.js" defer></script>`}</code>
-        </pre>
-      </details>
+      <NextSteps
+        steps={[
+          { done: Boolean(company.about), label: "Tell candidates about your company", href: "/employer/company" },
+          { done: Boolean(company.logoKey), label: "Add your logo", href: "/employer/company" },
+          { done: company.verification !== "unverified", label: "Get the Verified badge", href: "/employer/verification" },
+          { done: jobs.length > 0, label: "Post your first job", href: "/employer/jobs/new" },
+        ]}
+      />
 
       {jobs.length === 0 ? (
         <EmptyState>You have not posted a job yet. Post one to start receiving applications.</EmptyState>
@@ -141,29 +130,85 @@ async function Content() {
   );
 }
 
+/** What is still worth doing for a new employer. Disappears once everything is done. */
+function NextSteps({ steps }: { steps: { done: boolean; label: string; href: string }[] }) {
+  const left = steps.filter((step) => !step.done);
+  if (left.length === 0) return null;
+  return (
+    <section aria-labelledby="next-steps" className={`${card} mb-8 p-5`}>
+      <h2 id="next-steps" className="text-lg font-semibold">
+        Finish setting up{" "}
+        <span className="font-sans text-sm font-normal text-muted">
+          ({steps.length - left.length} of {steps.length} done)
+        </span>
+      </h2>
+      <ul className="mt-3 flex flex-wrap gap-2">
+        {left.map((step) => (
+          <li key={step.label}>
+            <Link href={step.href} className={`${buttonQuiet} min-h-9 px-3.5 text-sm`}>
+              {step.label}
+              <Icon name="arrow" className="size-4 text-brand" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Teams waiting for this person, shown before the set-up form so nobody creates a second company by mistake. */
+async function Invitations({ user }: { user: { email: string; emailVerified: boolean } }) {
+  const invitations = await db
+    .select({
+      id: companyInvitation.id,
+      role: companyInvitation.role,
+      invitedBy: companyInvitation.invitedBy,
+      companyName: companyTable.name,
+      logo: companyTable.logoKey,
+    })
+    .from(companyInvitation)
+    .innerJoin(companyTable, eq(companyTable.id, companyInvitation.companyId))
+    .where(eq(companyInvitation.email, user.email));
+  if (invitations.length === 0) return null;
+  return (
+    <section className="mx-auto mb-12 max-w-xl">
+      <h2 className="mb-4 text-2xl font-semibold">You are invited</h2>
+      <ul className="space-y-3">
+        {invitations.map((item) => (
+          <li key={item.id} className={`${card} flex flex-wrap items-center gap-4 p-5`}>
+            <CompanyAvatar name={item.companyName} logo={item.logo} />
+            <div className="min-w-0 flex-1 basis-48">
+              <p className="font-semibold">{item.companyName}</p>
+              <p className="text-sm text-muted">
+                {item.invitedBy} invited you as {MEMBER_ROLE[item.role]}
+              </p>
+            </div>
+            {needsEmailVerification(user) ? (
+              <p className="text-sm text-muted">Confirm your email to accept.</p>
+            ) : (
+              <form action={answerInvitation.bind(null, item.id)} className="flex flex-wrap gap-2">
+                <button type="submit" name="answer" value="accept" className={button}>
+                  Join team
+                </button>
+                <button type="submit" name="answer" value="decline" className={buttonQuiet}>
+                  Decline
+                </button>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function CompanyOnboarding() {
   return (
     <div className="mx-auto max-w-xl">
       <PageHeading title="Set up your company" />
       <p className="mb-6 text-muted">Tell candidates who is hiring. You can post your first job right after this.</p>
       <ActionForm action={createCompany} submitLabel="Create company">
-        <Field label="Company or shop name">
-          <input name="name" required maxLength={120} autoComplete="organization" className={input} />
-        </Field>
-        <Field label="What kind of employer are you?">
-          <select name="type" defaultValue="small_business" className={input}>
-            <Options labels={COMPANY_TYPE} />
-          </select>
-        </Field>
-        <Field label="City">
-          <input name="city" required maxLength={80} placeholder="e.g. Kolkata" className={input} />
-        </Field>
-        <Field label="About (optional)" hint="A few lines candidates will see on your careers page.">
-          <textarea name="about" maxLength={2000} rows={4} className={input} />
-        </Field>
-        <Field label="Website (optional)">
-          <input name="website" type="url" maxLength={300} placeholder="https://" className={input} />
-        </Field>
+        <CompanyFields />
       </ActionForm>
     </div>
   );

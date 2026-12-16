@@ -2,7 +2,7 @@
 // Run with `pnpm db:seed`. Safe to re-run: each account and the demo company are created only if missing.
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "../lib/db";
 import { slugify } from "../lib/format";
 import * as schema from "./schema";
@@ -137,6 +137,82 @@ async function ensureUser(body: typeof EMPLOYER) {
   return existing?.id ?? (await auth.api.signUpEmail({ body })).user.id;
 }
 
+/** Made-up people who have applied to the demo shop job, so the applicant list has something to show. */
+const APPLICANTS = [
+  {
+    name: "Asha Demo",
+    email: "asha@wefikhire.test",
+    stage: "shortlisted" as const,
+    profile: {
+      title: "Sales Associate",
+      summary: "I enjoy helping customers find the right thing and I am quick at the billing counter.",
+      city: "Kolkata",
+      experienceYears: 3,
+      education: "graduate",
+      qualification: "B.Com, 2021",
+      skills: ["Customer handling", "Billing", "Stock counts"],
+      languages: ["Bengali", "Hindi", "English"],
+      workHistory: [
+        { role: "Sales Associate", company: "Sample Mart", start: "Jan 2022", end: "Present", details: "Billing, returns and floor displays." },
+        { role: "Store Trainee", company: "Example Bazaar", start: "2021", end: "Dec 2021", details: "Stock counts and shelf filling." },
+      ],
+    },
+  },
+  {
+    name: "Rahul Demo",
+    email: "rahul@wefikhire.test",
+    stage: "review" as const,
+    profile: {
+      title: "Shop Assistant",
+      summary: "Looking for my first full-time job in a shop.",
+      city: "Howrah",
+      experienceYears: 0,
+      education: "twelfth",
+      qualification: null,
+      skills: ["Customer handling"],
+      languages: ["Bengali", "Hindi"],
+      workHistory: [],
+    },
+  },
+  {
+    name: "Priya Demo",
+    email: "priya@wefikhire.test",
+    stage: "new" as const,
+    profile: {
+      title: "Cashier",
+      summary: null,
+      city: "Kolkata",
+      experienceYears: 1,
+      education: "twelfth",
+      qualification: null,
+      skills: ["Billing", "Hindi"],
+      languages: ["Hindi", "English"],
+      workHistory: [{ role: "Cashier", company: "Demo Canteen", start: "2025", end: "2026", details: "" }],
+    },
+  },
+];
+
+/** Adds any demo applicant that is missing. Safe to run again: a person can apply to a job only once. */
+async function ensureApplicants(companyId: string) {
+  const [shopJob] = await db
+    .select({ id: schema.job.id })
+    .from(schema.job)
+    .where(and(eq(schema.job.companyId, companyId), eq(schema.job.title, "Retail Sales Associate")))
+    .limit(1);
+  if (!shopJob) return;
+  for (const { name, email, stage, profile } of APPLICANTS) {
+    const userId = await ensureUser({ name, email, password: DEMO_PASSWORD });
+    await db.update(schema.user).set({ emailVerified: true }).where(eq(schema.user.id, userId));
+    const phone = "9876500000";
+    const [existing] = await db.select().from(schema.candidateProfile).where(eq(schema.candidateProfile.userId, userId)).limit(1);
+    const [saved] = existing ? [existing] : await db.insert(schema.candidateProfile).values({ ...profile, phone, userId }).returning();
+    await db
+      .insert(schema.application)
+      .values({ jobId: shopJob.id, companyId, userId, profileId: saved.id, stage, snapshot: { ...profile, name, email, phone, resumeUrl: null } })
+      .onConflictDoNothing();
+  }
+}
+
 async function main() {
   const employerId = await ensureUser(EMPLOYER);
   const candidateId = await ensureUser(CANDIDATE);
@@ -152,7 +228,10 @@ async function main() {
     .select({ id: schema.company.id })
     .from(schema.company)
     .where(eq(schema.company.slug, "wefik-demo-stores"));
-  if (seeded) return console.log("Demo accounts checked. Demo company and jobs are already in place.");
+  if (seeded) {
+    await ensureApplicants(seeded.id);
+    return console.log("Demo accounts and applicants checked. Demo company and jobs are already in place.");
+  }
 
   const [company] = await db
     .insert(schema.company)
@@ -200,7 +279,9 @@ async function main() {
     },
   ]);
 
-  console.log(`Seeded ${jobs.length} jobs, 1 company and 3 demo accounts (see db/seed.ts).`);
+  await ensureApplicants(company.id);
+
+  console.log(`Seeded ${jobs.length} jobs, 1 company, 3 demo accounts and ${APPLICANTS.length} applicants (see db/seed.ts).`);
 }
 
 main()

@@ -39,7 +39,7 @@ export async function deleteAccount(_: FormState, formData: FormData): Promise<F
   if (formData.get("confirm") !== "DELETE") return { error: "Type DELETE in capital letters to confirm." };
 
   const owned = await db
-    .select({ companyId: companyMember.companyId, name: company.name })
+    .select({ companyId: companyMember.companyId, name: company.name, logoKey: company.logoKey })
     .from(companyMember)
     .innerJoin(company, eq(company.id, companyMember.companyId))
     .where(and(eq(companyMember.userId, user.id), eq(companyMember.role, "owner")));
@@ -58,7 +58,8 @@ export async function deleteAccount(_: FormState, formData: FormData): Promise<F
 
   // Stored files are not in the database, so they are removed before the rows that point to them.
   const files = await db.select({ storageKey: file.storageKey }).from(file).where(eq(file.ownerId, user.id));
-  await Promise.all(files.map((item) => deleteFile(item.storageKey)));
+  const logos = owned.flatMap((item) => item.logoKey ?? []);
+  await Promise.all([...files.map((item) => item.storageKey), ...logos].map(deleteFile));
 
   for (const ownedCompany of owned) {
     await db.delete(company).where(eq(company.id, ownedCompany.companyId));

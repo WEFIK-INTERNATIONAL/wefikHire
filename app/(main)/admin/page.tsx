@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Loading from "@/app/loading";
-import { button, buttonQuiet, card, input, link } from "@/components/styles";
+import { button, buttonQuiet, card, input, inputInline, link } from "@/components/styles";
 import { Badge, EmptyState, Options, PageHeading, VerifiedBadge } from "@/components/ui";
 import { auditLog, company, job, jobReport, user, verificationRequest } from "@/db/schema";
 import {
@@ -235,7 +235,7 @@ async function Content() {
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <form action={setCompanyVerification.bind(null, item.id)} className="flex gap-2">
-                  <select name="level" defaultValue={item.verification} aria-label={`Verification level for ${item.name}`} className={`${input} w-auto`}>
+                  <select name="level" defaultValue={item.verification} aria-label={`Verification level for ${item.name}`} className={inputInline}>
                     <Options labels={VERIFICATION} />
                   </select>
                   <button type="submit" className={buttonQuiet}>
@@ -250,7 +250,7 @@ async function Content() {
                   </form>
                 ) : (
                   <form action={suspendCompany.bind(null, item.id)} className="flex gap-2">
-                    <input name="reason" required maxLength={500} placeholder="Reason" aria-label={`Reason for suspending ${item.name}`} className={`${input} w-40`} />
+                    <input name="reason" required maxLength={500} placeholder="Reason" aria-label={`Reason for suspending ${item.name}`} className={`${inputInline} w-40`} />
                     <button
                       type="submit"
                       className="min-h-11 rounded-full border border-danger px-4 font-medium text-danger hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"

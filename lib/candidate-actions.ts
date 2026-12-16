@@ -164,7 +164,8 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
   for (const question of target.questions) {
     const raw = formData.get(`answer_${question.id}`);
     const answer = typeof raw === "string" ? raw.trim().slice(0, MAX_ANSWER_LENGTH) : "";
-    const valid = question.type === "yes_no" ? ["yes", "no", ""].includes(answer) : true;
+    const choices = question.type === "yes_no" ? ["yes", "no"] : question.type === "choice" ? (question.options ?? []) : null;
+    const valid = !answer || !choices || choices.includes(answer);
     if (!valid || (question.required && !answer)) return { error: `Please answer: ${question.label}` };
     answers[question.id] = answer;
   }

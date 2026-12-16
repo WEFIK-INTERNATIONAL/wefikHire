@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ScreeningQuestion } from "@/db/schema";
-import { buttonQuiet, input } from "./styles";
+import { buttonQuiet, input, inputInline } from "./styles";
 
 /** Edits a job's screening questions and submits them as one JSON field named "questions". */
 export function QuestionBuilder({ initial, max }: { initial: ScreeningQuestion[]; max: number }) {
@@ -29,15 +29,28 @@ export function QuestionBuilder({ initial, max }: { initial: ScreeningQuestion[]
             placeholder="e.g. Do you have a two-wheeler licence?"
             className={input}
           />
+          {question.type === "choice" && (
+            <textarea
+              aria-label={`Answers to choose from for question ${index + 1}`}
+              value={(question.options ?? []).join("\n")}
+              // Kept exactly as typed while editing; blank and repeated lines are dropped when the job is saved.
+              onChange={(event) => update(question.id, { options: event.target.value.split("\n") })}
+              required
+              rows={3}
+              placeholder={"One answer on each line\nDay shift\nNight shift"}
+              className={input}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <select
               aria-label={`Answer type for question ${index + 1}`}
               value={question.type}
               onChange={(event) => update(question.id, { type: event.target.value as ScreeningQuestion["type"] })}
-              className={`${input} w-auto`}
+              className={inputInline}
             >
               <option value="text">Written answer</option>
               <option value="yes_no">Yes / No</option>
+              <option value="choice">Choose from a list</option>
             </select>
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input

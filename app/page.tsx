@@ -226,7 +226,7 @@ async function HeroPreview() {
       {jobs.slice(0, 3).map((job, index) => (
         <div key={job.id} className={`${card} absolute w-[21rem] p-5 ${previewPositions[index]}`}>
           <div className="flex items-center gap-3">
-            <CompanyAvatar name={job.companyName} />
+            <CompanyAvatar name={job.companyName} logo={job.companyLogo} />
             <div className="min-w-0">
               <p className="truncate font-display text-lg font-semibold tracking-tight">{job.title}</p>
               <p className="truncate text-sm text-muted">

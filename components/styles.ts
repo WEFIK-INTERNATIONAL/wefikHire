@@ -7,6 +7,9 @@ const motion = "transition duration-200 ease-soft";
 
 export const input = `block w-full rounded-xl border border-border bg-card px-3.5 py-2.5 text-base text-foreground placeholder:text-muted/70 hover:border-foreground/25 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand/15 ${motion}`;
 
+/** The same control at its natural width, for a select or short field that sits beside a button. */
+export const inputInline = input.replace("w-full", "w-auto max-w-full");
+
 export const button = `inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-brand px-6 text-base font-semibold text-brand-fg shadow-sm hover:bg-brand-hover active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60 ${motion} ${focus}`;
 
 export const buttonQuiet = `inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-base font-medium text-foreground hover:border-foreground/30 hover:bg-subtle active:scale-[0.98] ${motion} ${focus}`;

@@ -8,7 +8,7 @@ type JobSide = {
   education: string;
   skills: readonly string[];
 };
-type PersonSide = { title: string; city: string; experienceYears: number; education: string; skills: readonly string[] };
+type PersonSide = { title: string; city: string; experienceYears: number; education: string; skills: readonly string[]; languages?: readonly string[] };
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const years = (count: number) => `${count} ${count === 1 ? "year" : "years"}`;
@@ -42,7 +42,9 @@ export function matchProfile(job: JobSide, person: PersonSide) {
     else gaps.push(`Asks for ${label(job.education)}, has ${label(person.education)}`);
   }
 
-  const has = (skill: string) => person.skills.some((own) => same(own, skill));
+  // Employers often list languages among the skills, so both of the person's lists count.
+  const own = [...person.skills, ...(person.languages ?? [])];
+  const has = (skill: string) => own.some((item) => same(item, skill));
   const shared = job.skills.filter(has);
   const missing = job.skills.filter((skill) => !has(skill));
   if (shared.length > 0) fits.push(`${shared.length} of ${job.skills.length} skills: ${shared.join(", ")}`);

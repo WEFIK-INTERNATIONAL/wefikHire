@@ -65,7 +65,7 @@ async function Content({ params }: Props) {
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />}
 
       <header className="flex flex-wrap items-start gap-5">
-        <CompanyAvatar name={company.name} size="size-16 text-2xl" />
+        <CompanyAvatar name={company.name} logo={company.logoKey} size="size-16 text-2xl" />
         <div className="min-w-0 flex-1">
           <h1 className="text-3xl font-semibold sm:text-5xl">{job.title}</h1>
           <p className="mt-3 flex flex-wrap items-center gap-2 text-lg">
@@ -245,7 +245,7 @@ async function ApplyPanel({ job }: { job: Job }) {
 
   return (
     <ActionForm action={applyToJob.bind(null, job.id)} submitLabel="Submit application">
-      <Field label="Apply with this profile" hint={job.resumeRequired ? "This job needs a profile with a resume link." : undefined}>
+      <Field label="Apply with this profile" hint={job.resumeRequired ? "This job needs a profile with a resume." : undefined}>
         <select name="profileId" className={input}>
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
@@ -256,7 +256,16 @@ async function ApplyPanel({ job }: { job: Job }) {
       </Field>
 
       {job.questions.map((question) =>
-        question.type === "yes_no" ? (
+        question.type === "choice" ? (
+          <Field key={question.id} label={question.required ? question.label : `${question.label} (optional)`}>
+            <select name={`answer_${question.id}`} required={question.required} defaultValue="" className={input}>
+              <option value="">Choose one</option>
+              {question.options?.map((option) => (
+                <option key={option}>{option}</option>
+              ))}
+            </select>
+          </Field>
+        ) : question.type === "yes_no" ? (
           <fieldset key={question.id}>
             <legend className="mb-1.5 text-sm font-medium">
               {question.label}

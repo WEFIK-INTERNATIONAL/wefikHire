@@ -3,10 +3,12 @@ import Loading from "@/app/loading";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { link } from "@/components/styles";
-import { EmptyState, JobList, VerifiedBadge } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { card, link } from "@/components/styles";
+import { CompanyAvatar, EmptyState, JobList, VerifiedBadge } from "@/components/ui";
 import { isHttpUrl } from "@/lib/format";
 import { getCompanyBySlug, searchJobs } from "@/lib/jobs";
+import { COMPANY_TYPE } from "@/lib/taxonomy";
 
 type Props = PageProps<"/companies/[slug]">;
 
@@ -38,13 +40,21 @@ async function Content({ params }: Props) {
 
   return (
     <>
-      <header className="mb-8">
-        <h1 className="flex flex-wrap items-center gap-3 text-2xl font-semibold sm:text-4xl">
-          {company.name}
-          <VerifiedBadge level={company.verification} />
-        </h1>
-        <p className="mt-2 text-muted">{company.city}</p>
-        {company.about && <p className="mt-4 max-w-3xl whitespace-pre-line leading-relaxed">{company.about}</p>}
+      <header className={`${card} mb-10 p-6 sm:p-8`}>
+        <div className="flex flex-wrap items-center gap-5">
+          <CompanyAvatar name={company.name} logo={company.logoKey} size="size-20 text-3xl" />
+          <div className="min-w-0 flex-1 basis-56">
+            <h1 className="flex flex-wrap items-center gap-3 text-3xl font-semibold sm:text-4xl">
+              {company.name}
+              <VerifiedBadge level={company.verification} />
+            </h1>
+            <p className="mt-2 flex items-center gap-1.5 text-muted">
+              <Icon name="pin" className="size-4" />
+              {company.city} · {COMPANY_TYPE[company.type]}
+            </p>
+          </div>
+        </div>
+        {company.about && <p className="mt-6 max-w-3xl whitespace-pre-line leading-relaxed">{company.about}</p>}
         {company.website && isHttpUrl(company.website) && (
           <p className="mt-3">
             <a href={company.website} rel="noopener noreferrer nofollow" className={link}>

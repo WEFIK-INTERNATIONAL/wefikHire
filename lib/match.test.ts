@@ -31,3 +31,9 @@ test("score ranks better matches first and stays between 0 and 1", () => {
   const weak = matchProfile(job, { ...profile, city: "Pune", experienceYears: 0, skills: [] }).score;
   assert.ok(good > weak && good <= 1 && weak >= 0);
 });
+
+test("a language counts when a job lists it among its skills", () => {
+  const match = matchProfile({ ...job, skills: ["Billing", "Bengali"] }, { ...profile, skills: ["Billing"], languages: ["bengali", "Hindi"] });
+  assert.ok(match.fits.includes("2 of 2 skills: Billing, Bengali"));
+  assert.deepEqual(match.gaps, []);
+});

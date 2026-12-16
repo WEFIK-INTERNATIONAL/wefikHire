@@ -33,7 +33,7 @@ type PostingSource = {
     publishedAt: Date | null;
     expiresAt: Date | null;
   };
-  company: { name: string; slug: string; website: string | null };
+  company: { name: string; slug: string; website: string | null; logoKey?: string | null };
 };
 
 /**
@@ -56,6 +56,7 @@ export function jobPostingJsonLd({ isLive, job, company }: PostingSource, siteUr
       "@type": "Organization",
       name: company.name,
       sameAs: company.website ?? `${siteUrl}/companies/${company.slug}`,
+      logo: company.logoKey ? `${siteUrl}/logos/${company.logoKey}` : undefined,
     },
     jobLocation: {
       "@type": "Place",

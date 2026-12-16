@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, startTransition, useActionState } from "react";
+import { type ReactNode, startTransition, useActionState, useEffect, useRef } from "react";
 import type { FormState } from "@/lib/validation";
 import { button } from "./styles";
 
@@ -23,9 +23,18 @@ export function ActionForm({
   children: ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
+  const form = useRef<HTMLFormElement>(null);
+
+  // A form that stays on the page after succeeding (add a person, send an invitation) starts fresh.
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !pending && !state) form.current?.reset();
+    wasPending.current = pending;
+  }, [pending, state]);
 
   return (
     <form
+      ref={form}
       action={formAction}
       // Dispatching by hand stops React from clearing the fields when the server reports an error.
       onSubmit={(event) => {
