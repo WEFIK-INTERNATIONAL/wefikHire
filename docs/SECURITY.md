@@ -35,7 +35,8 @@ work history and resumes, and attracts fake employers, so this is part of the pr
 - `/logos/{key}` is public and serves only keys that are a company's current logo, so it cannot be used to
   fetch a resume.
 - An **invitation** to a hiring team can be accepted only by someone signed in with that address, once the
-  address is confirmed. Accepting uses it up.
+  address is confirmed. Accepting uses it up. One person can send 20 a day, so the site cannot be used to
+  mail strangers in bulk.
 - A **blocked person** is signed out everywhere, and no new session can be created for them, whichever way
   they sign in (`databaseHooks` in `lib/auth.ts`). Staff cannot be blocked from the staff area.
 

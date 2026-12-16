@@ -442,17 +442,18 @@ export type AlertFilters = {
   experience?: number;
 };
 
-/** One row per resume read by the AI service. Counted to keep the bill within limits. */
-export const aiUsage = pgTable(
-  "ai_usage",
+/** One row per use of something with a daily limit: a resume read by AI, an invitation sent. See lib/usage.ts. */
+export const usageEvent = pgTable(
+  "usage_event",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: text("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("ai_usage_created_idx").on(t.createdAt)],
+  (t) => [index("usage_event_kind_idx").on(t.kind, t.createdAt)],
 );
 
 /** A person platform staff have blocked. While the row exists they cannot sign in. */

@@ -3,7 +3,7 @@
 import { and, eq, gt, inArray, isNull, ne, notExists, notInArray, sql } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { aiUsage, application, candidateProfile, file, interview, job, jobAlert, jobReport, notification, savedJob } from "@/db/schema";
+import { application, candidateProfile, file, interview, job, jobAlert, jobReport, notification, savedJob } from "@/db/schema";
 import { alertLabel, cleanAlert } from "@/lib/alert-filters";
 import { db } from "@/lib/db";
 import { MAX_RESUME_BYTES, formatDateTime, safeNext } from "@/lib/format";
@@ -12,7 +12,8 @@ import { notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { type ProfileDraft, aiConfigured, readResumePdf } from "@/lib/resume-ai";
 import { requireUser } from "@/lib/session";
 import { deleteFile, isPdf, putFile } from "@/lib/storage";
-import { REPORT_REASON } from "@/lib/taxonomy";
+import { CLOSED_STAGES, REPORT_REASON } from "@/lib/taxonomy";
+import { overDailyLimit } from "@/lib/usage";
 import { type FormState, isUuid, parseForm, profileInput, reportInput } from "@/lib/validation";
 
 const MAX_PROFILES = 10;
@@ -58,10 +59,6 @@ async function storeResume(ownerId: string, name: string, bytes: Uint8Array) {
   return id;
 }
 
-// Each reading costs money, so both one person and the whole site have a daily ceiling.
-const READS_PER_PERSON = 10;
-const READS_PER_DAY = 1000;
-
 /**
  * Read a resume PDF with AI and return values for the profile form. Nothing is saved here:
  * the file is stored only when the person saves the profile.
@@ -72,21 +69,11 @@ export async function readResume(formData: FormData): Promise<{ draft: ProfileDr
   const { bytes, error } = await checkResume(formData.get("resume"));
   if (!bytes) return { error: error ?? "Choose a PDF first." };
 
-  // Counted before the check, so several requests at once cannot all slip under the limit.
-  const [use] = await db.insert(aiUsage).values({ userId: user.id }).returning({ id: aiUsage.id });
-  const [{ mine, all }] = await db
-    .select({ mine: sql<number>`count(*) filter (where ${aiUsage.userId} = ${user.id})::int`, all: sql<number>`count(*)::int` })
-    .from(aiUsage)
-    .where(gt(aiUsage.createdAt, sql`now() - interval '1 day'`));
-  if (mine > READS_PER_PERSON || all > READS_PER_DAY) {
-    await db.delete(aiUsage).where(eq(aiUsage.id, use.id));
-    return {
-      error:
-        mine > READS_PER_PERSON
-          ? `You can have ${READS_PER_PERSON} resumes read in a day. Please fill in the form yourself, or try again tomorrow.`
-          : "Many resumes are being read today. Please fill in the form yourself, or try again tomorrow.",
-    };
+  const over = await overDailyLimit(user.id, "resume_read");
+  if (over === "person") {
+    return { error: "You have had 10 resumes read today. Please fill in the form yourself, or try again tomorrow." };
   }
+  if (over) return { error: "Many resumes are being read today. Please fill in the form yourself, or try again tomorrow." };
   return readResumePdf(bytes);
 }
 
@@ -165,16 +152,6 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
     .limit(1);
   if (!target?.isLive) return { error: "This job is no longer accepting applications." };
 
-  const [profile] = await db
-    .select()
-    .from(candidateProfile)
-    .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)))
-    .limit(1);
-  if (!profile) return { error: "Choose a profile to apply with." };
-  if (target.resumeRequired && !profile.resumeFileId && !profile.resumeUrl) {
-    return { error: "This job needs a resume. Add one to your profile, then apply." };
-  }
-
   const answers: Record<string, string> = {};
   for (const question of target.questions) {
     const raw = formData.get(`answer_${question.id}`);
@@ -185,41 +162,57 @@ export async function applyToJob(jobId: string, _: FormState, formData: FormData
     answers[question.id] = answer;
   }
 
-  const created = await db
-    .insert(application)
-    .values({
-      jobId,
-      companyId: target.companyId,
-      userId: user.id,
-      profileId: profile.id,
-      // The employer receives this profile only, as it is now. Other profiles stay private.
-      snapshot: {
-        name: user.name,
-        email: user.email,
-        title: profile.title,
-        summary: profile.summary,
-        phone: profile.phone,
-        city: profile.city,
-        experienceYears: profile.experienceYears,
-        education: profile.education,
-        skills: profile.skills,
-        languages: profile.languages,
-        resumeUrl: profile.resumeUrl,
-        resumeFileId: profile.resumeFileId,
-        qualification: profile.qualification,
-        workHistory: profile.workHistory,
-      },
-      answers,
-    })
-    .onConflictDoNothing({ target: [application.jobId, application.userId] })
-    .returning({ id: application.id });
-  if (!created[0]) return { error: "You have already applied to this job." };
+  // Reading the profile and storing the application happen as one step, with the profile held still. Otherwise
+  // replacing the resume in another tab at the same moment could delete the file this application points to.
+  const result = await db.transaction(async (tx) => {
+    const [profile] = await tx
+      .select()
+      .from(candidateProfile)
+      .where(and(eq(candidateProfile.id, profileId), eq(candidateProfile.userId, user.id)))
+      .limit(1)
+      .for("update");
+    if (!profile) return { error: "Choose a profile to apply with." };
+    if (target.resumeRequired && !profile.resumeFileId && !profile.resumeUrl) {
+      return { error: "This job needs a resume. Add one to your profile, then apply." };
+    }
+
+    const created = await tx
+      .insert(application)
+      .values({
+        jobId,
+        companyId: target.companyId,
+        userId: user.id,
+        profileId: profile.id,
+        // The employer receives this profile only, as it is now. Other profiles stay private.
+        snapshot: {
+          name: user.name,
+          email: user.email,
+          title: profile.title,
+          summary: profile.summary,
+          phone: profile.phone,
+          city: profile.city,
+          experienceYears: profile.experienceYears,
+          education: profile.education,
+          skills: profile.skills,
+          languages: profile.languages,
+          resumeUrl: profile.resumeUrl,
+          resumeFileId: profile.resumeFileId,
+          qualification: profile.qualification,
+          workHistory: profile.workHistory,
+        },
+        answers,
+      })
+      .onConflictDoNothing({ target: [application.jobId, application.userId] })
+      .returning({ id: application.id });
+    return created[0] ? { profileTitle: profile.title } : { error: "You have already applied to this job." };
+  });
+  if ("error" in result) return { error: result.error ?? "Please try again." };
 
   await notifyCompany(
     target.companyId,
     {
       title: `New applicant for ${target.title}`,
-      body: `${user.name} applied as ${profile.title}.`,
+      body: `${user.name} applied as ${result.profileTitle}.`,
       href: `/employer/jobs/${jobId}`,
     },
     user.id, // someone on the hiring team applying to their own company's job needs no alert
@@ -278,7 +271,7 @@ export async function respondToInterview(interviewId: string, formData: FormData
   const mine = db
     .select({ id: application.id })
     .from(application)
-    .where(and(eq(application.userId, user.id), ne(application.stage, "withdrawn")));
+    .where(and(eq(application.userId, user.id), notInArray(application.stage, [...CLOSED_STAGES])));
   const [updated] = await db
     .update(interview)
     .set({ status: response })
@@ -345,7 +338,7 @@ export async function withdrawApplication(applicationId: string) {
       and(
         eq(application.id, applicationId),
         eq(application.userId, user.id),
-        notInArray(application.stage, ["hired", "rejected", "withdrawn"]),
+        notInArray(application.stage, [...CLOSED_STAGES]),
       ),
     );
   refresh();

@@ -88,6 +88,9 @@ export const STAGE = {
   withdrawn: "Withdrawn",
 } as const;
 
+/** Stages where the application is over: nothing more is expected from either side. */
+export const CLOSED_STAGES = ["hired", "rejected", "withdrawn"] as const satisfies readonly (keyof typeof STAGE)[];
+
 export const EDUCATION = {
   none: "No requirement",
   tenth: "10th pass",

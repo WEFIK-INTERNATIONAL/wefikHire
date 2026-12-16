@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, ne, notInArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -10,7 +10,7 @@ import { db } from "@/lib/db";
 import { cancelInterview } from "@/lib/employer-actions";
 import { formatDateTime, isHttpUrl } from "@/lib/format";
 import { requireWorkspace } from "@/lib/session";
-import { INTERVIEW_MODE, INTERVIEW_STATUS, WRITE_ROLES } from "@/lib/taxonomy";
+import { CLOSED_STAGES, INTERVIEW_MODE, INTERVIEW_STATUS, WRITE_ROLES } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "Interviews", robots: { index: false } };
 
@@ -33,7 +33,7 @@ async function Content() {
       and(
         eq(interview.companyId, company.id),
         ne(interview.status, "cancelled"),
-        ne(application.stage, "withdrawn"),
+        notInArray(application.stage, [...CLOSED_STAGES]),
         gt(interview.startsAt, sql`now() - interval '3 hours'`),
       ),
     )

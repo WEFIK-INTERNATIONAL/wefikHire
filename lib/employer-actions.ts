@@ -24,6 +24,7 @@ import { mailConfigured, sendMail } from "@/lib/mailer";
 import { notify, notifyAdmins, notifyCompany } from "@/lib/notifications";
 import { getWorkspace, needsEmailVerification, requireUser, requireWorkspace } from "@/lib/session";
 import { deleteFile, imageType, putFile } from "@/lib/storage";
+import { overDailyLimit } from "@/lib/usage";
 import { INTERVIEW_MODE, MEMBER_ROLE, STAGE, TEAM_ADMIN_ROLES, WRITE_ROLES, keys } from "@/lib/taxonomy";
 import {
   type FormState,
@@ -383,9 +384,16 @@ async function requireTeamAdmin() {
 }
 
 /** One open invitation per address. Asking again replaces the role and sends the email again. */
-async function inviteByEmail(employer: { id: string; name: string }, inviter: string, email: string, role: keyof typeof MEMBER_ROLE) {
+async function inviteByEmail(
+  employer: { id: string; name: string },
+  { id: inviterId, name: inviter }: { id: string; name: string },
+  email: string,
+  role: keyof typeof MEMBER_ROLE,
+) {
   const open = await db.$count(companyInvitation, eq(companyInvitation.companyId, employer.id));
   if (open >= MAX_INVITATIONS) return { error: `You have ${MAX_INVITATIONS} invitations waiting. Cancel one first.` };
+  // Each one emails an address we know nothing about, so inviting and cancelling in a loop has to end somewhere.
+  if (await overDailyLimit(inviterId, "invitation")) return { error: "That is enough invitations for one day. Please try again tomorrow." };
 
   await db
     .insert(companyInvitation)
@@ -419,7 +427,7 @@ export async function addMember(_: FormState, formData: FormData): Promise<FormS
   // Adding an unconfirmed account outright would let someone sign up with a colleague's address and be
   // handed that colleague's access. An invitation can be accepted only once the address is confirmed.
   if (!person || needsEmailVerification(person)) {
-    return inviteByEmail(employer, user.name, parsed.data.email, parsed.data.role);
+    return inviteByEmail(employer, user, parsed.data.email, parsed.data.role);
   }
 
   const [membership] = await db

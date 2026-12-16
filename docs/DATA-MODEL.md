@@ -18,7 +18,7 @@ user ──< company_member >── company ──< job ──< application >─
   ├──< file                        (uploaded resumes; a profile points to one)
   ├──< notification
   ├─── user_settings
-  ├──< job_alert, support_request, ai_usage
+  ├──< job_alert, support_request, usage_event
   ├─── user_suspension
   ├─── platform_admin ──< audit_log (actor)
   └──< session, account            (Better Auth)
@@ -177,9 +177,10 @@ One optional row per user: `email_notifications` (default true). No row means th
 A saved search: `filters` (JSON, the fields of `AlertFilters`) and `label`, the same search in words. Unique
 on `(user_id, label)`. Matched by `lib/alerts.ts` with the same rules as the search page.
 
-### `ai_usage`
+### `usage_event`
 
-One row for each resume read by the AI service. Counted over the last day to enforce the limits.
+One row for each use of something with a daily limit (`kind`: `resume_read`, `invitation`). Counted over the last
+day by `lib/usage.ts`, which holds the limits.
 
 ### `user_suspension`
 

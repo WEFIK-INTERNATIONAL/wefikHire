@@ -39,8 +39,7 @@ Never commit `.env`. `SMTP_URL` and `ANTHROPIC_API_KEY` are secrets: treat them 
 The app sends the chosen PDF to Anthropic's Claude API from the server and shows the answer in the form.
 
 - [ ] Create a key in the [Claude Console](https://platform.claude.com), in a workspace of its own, and set a
-      monthly spend limit there. The app's own limits (`READS_PER_PERSON` and `READS_PER_DAY` in
-      `lib/candidate-actions.ts`) are the second line, not the first.
+      monthly spend limit there. The app's own limits (`DAILY_LIMITS` in `lib/usage.ts`) are the second line, not the first.
 - [ ] Set `ANTHROPIC_API_KEY` and restart. The card on the profile form changes to “Upload your resume and we
       fill this in”.
 - [ ] Try it with ten real resumes, including a scanned one and one that is not in English. This has not been

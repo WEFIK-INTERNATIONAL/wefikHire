@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ne, notInArray, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -11,11 +11,11 @@ import { respondToInterview, withdrawApplication } from "@/lib/candidate-actions
 import { db } from "@/lib/db";
 import { formatDate, formatDateTime, isHttpUrl } from "@/lib/format";
 import { requireUser } from "@/lib/session";
-import { INTERVIEW_MODE, INTERVIEW_STATUS, STAGE } from "@/lib/taxonomy";
+import { CLOSED_STAGES, INTERVIEW_MODE, INTERVIEW_STATUS, STAGE } from "@/lib/taxonomy";
 
 export const metadata: Metadata = { title: "My applications", robots: { index: false } };
 
-const CLOSED_STAGES = ["hired", "rejected", "withdrawn"];
+const isClosed = (stage: keyof typeof STAGE) => (CLOSED_STAGES as readonly string[]).includes(stage);
 
 // Session and data are read inside this boundary, so navigating here paints at once.
 export default function CandidatePage() {
@@ -56,7 +56,7 @@ async function Content() {
       .where(
         and(
           eq(application.userId, user.id),
-          ne(application.stage, "withdrawn"),
+          notInArray(application.stage, [...CLOSED_STAGES]),
           ne(interview.status, "cancelled"),
           // Kept on the page for a few hours after it starts, for someone running late who needs the link.
           gt(interview.startsAt, sql`now() - interval '3 hours'`),
@@ -159,8 +159,8 @@ async function Content() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge tone={CLOSED_STAGES.includes(item.stage) ? "neutral" : "brand"}>{STAGE[item.stage]}</Badge>
-                  {!CLOSED_STAGES.includes(item.stage) && (
+                  <Badge tone={isClosed(item.stage) ? "neutral" : "brand"}>{STAGE[item.stage]}</Badge>
+                  {!isClosed(item.stage) && (
                     <form action={withdrawApplication.bind(null, item.id)}>
                       <button type="submit" className={buttonDanger}>
                         Withdraw<span className="sr-only"> application for {item.jobTitle}</span>

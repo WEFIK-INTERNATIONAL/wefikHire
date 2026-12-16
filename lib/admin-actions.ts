@@ -180,12 +180,14 @@ export async function unblockPerson(userId: string) {
 
 /** Staff have answered a message from the Contact page. */
 export async function resolveSupportRequest(requestId: string) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!isUuid(requestId)) return;
-  await db
+  const [closed] = await db
     .update(supportRequest)
     .set({ resolvedAt: new Date() })
-    .where(and(eq(supportRequest.id, requestId), isNull(supportRequest.resolvedAt)));
+    .where(and(eq(supportRequest.id, requestId), isNull(supportRequest.resolvedAt)))
+    .returning({ subject: supportRequest.subject });
+  if (closed) await audit(admin, "Closed message", closed.subject);
   refresh();
 }
 
