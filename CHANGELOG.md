@@ -35,6 +35,10 @@ What changed, newest first. Add an entry in the same change that ships the work.
 
 ### Fixed
 
+- The hiring team is told when a candidate withdraws. Before, a booked interview just vanished from their list.
+- Deleting an account is all or nothing: a database error can no longer leave an account without its resumes.
+- On phones, the current tab in the employer, candidate and staff areas scrolls into view.
+- `pnpm typecheck` works on a fresh copy of the repository.
 - Page links in search dropped any filter whose value was 1, such as “last 24 hours”.
 
 ## 16 December 2026

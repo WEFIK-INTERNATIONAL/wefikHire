@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 
 type Item = { href: string; label: string };
 
@@ -29,7 +29,21 @@ function Links({ items, pathname }: { items: Item[]; pathname?: string }) {
 }
 
 function Current({ items }: { items: Item[] }) {
-  return <Links items={items} pathname={usePathname()} />;
+  const pathname = usePathname();
+  const row = useRef<HTMLDivElement>(null);
+  // On phones the row is wider than the screen: bring the current tab into view.
+  useEffect(() => {
+    const tab = row.current?.querySelector<HTMLElement>("[aria-current=page]");
+    const scroller = row.current?.parentElement;
+    if (tab && scroller) {
+      scroller.scrollLeft += tab.getBoundingClientRect().left - (scroller.clientWidth - tab.offsetWidth) / 2;
+    }
+  }, [pathname]);
+  return (
+    <div ref={row}>
+      <Links items={items} pathname={pathname} />
+    </div>
+  );
 }
 
 /** The row of tabs at the top of the employer, candidate and admin areas. Scrolls sideways on phones. */

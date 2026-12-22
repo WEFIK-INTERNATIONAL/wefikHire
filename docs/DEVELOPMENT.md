@@ -38,7 +38,7 @@ email. The seed can be run again safely and refuses to run in production.
 | `pnpm build` | Production build. Needs the database running and migrated |
 | `pnpm start` | Serve the production build |
 | `pnpm test` | Unit tests (`lib/*.test.ts`, Node's built-in test runner) |
-| `pnpm typecheck` | TypeScript. Run `pnpm exec next typegen` first after adding or moving a route |
+| `pnpm typecheck` | Generates the route types, then checks TypeScript |
 | `pnpm lint` | ESLint |
 | `pnpm db:generate` | Write a migration from changes in `db/schema.ts` |
 | `pnpm db:migrate` | Apply migrations |
@@ -208,8 +208,8 @@ uses the same way.
 
 - **A change made straight in the database does not clear cached pages.** Go through the app, or restart
   the dev server.
-- **Route types are generated.** After adding, moving or renaming a route, run `pnpm exec next typegen`
-  (or just `pnpm dev`) before `pnpm typecheck`.
+- **Route types are generated.** `pnpm typecheck` does it for you. If your editor does not know a new route yet,
+  run `pnpm exec next typegen` (or just `pnpm dev`).
 - **`db/schema.ts` imports with relative paths**, not `@/`, because the migration tool loads it outside
   Next.js.
 - **Streaming hides errors from the status code.** A missing job renders the "not found" page with status

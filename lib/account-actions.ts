@@ -72,16 +72,22 @@ export async function deleteAccount(_: FormState, formData: FormData): Promise<F
     }
   }
 
-  // Stored files are not in the database, so they are removed before the rows that point to them.
+  // Stored files are not in the database, so their names are read before the rows that hold them go.
   const files = await db.select({ storageKey: file.storageKey }).from(file).where(eq(file.ownerId, user.id));
   const logos = owned.flatMap((item) => item.logoKey ?? []);
-  await Promise.all([...files.map((item) => item.storageKey), ...logos].map(deleteFile));
 
-  for (const ownedCompany of owned) {
-    await db.delete(company).where(eq(company.id, ownedCompany.companyId));
+  // All or nothing, and the files last: if the database refuses, the account is still whole.
+  await db.transaction(async (tx) => {
+    for (const ownedCompany of owned) {
+      await tx.delete(company).where(eq(company.id, ownedCompany.companyId));
+    }
+    // Deleting the user removes their sessions, profiles, applications, reports and notifications with it.
+    await tx.delete(userTable).where(eq(userTable.id, user.id));
+  });
+  const keys = [...files.map((item) => item.storageKey), ...logos];
+  for (const result of await Promise.allSettled(keys.map(deleteFile))) {
+    if (result.status === "rejected") console.error("Could not delete a stored file", result.reason);
   }
-  // Deleting the user removes their sessions, profiles, applications, reports and notifications with it.
-  await db.delete(userTable).where(eq(userTable.id, user.id));
 
   // The session row is gone; this clears the cookie as well.
   await auth.api.signOut({ headers: await headers() }).catch(() => undefined);

@@ -331,7 +331,7 @@ export async function markNotificationsRead() {
 export async function withdrawApplication(applicationId: string) {
   const user = await requireUser("/candidate");
   if (!isUuid(applicationId)) return;
-  await db
+  const [withdrawn] = await db
     .update(application)
     .set({ stage: "withdrawn" })
     .where(
@@ -340,6 +340,16 @@ export async function withdrawApplication(applicationId: string) {
         eq(application.userId, user.id),
         notInArray(application.stage, [...CLOSED_STAGES]),
       ),
-    );
+    )
+    .returning({ companyId: application.companyId, jobId: application.jobId });
+  if (withdrawn) {
+    // A withdrawn application drops off the interviews page, so without this the team would wait for nobody.
+    const [posting] = await db.select({ title: job.title }).from(job).where(eq(job.id, withdrawn.jobId)).limit(1);
+    await notifyCompany(withdrawn.companyId, {
+      title: `${user.name} withdrew their application for ${posting?.title ?? "a job"}`,
+      body: "Any interview with them will not take place.",
+      href: `/employer/jobs/${withdrawn.jobId}`,
+    });
+  }
   refresh();
 }

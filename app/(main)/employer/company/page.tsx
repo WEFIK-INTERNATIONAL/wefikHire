@@ -79,7 +79,7 @@ async function Content({ searchParams }: PageProps<"/employer/company">) {
           Paste this where the jobs should appear. It works on any website and stays up to date by itself.
         </p>
         {/* select-all: one tap selects the whole snippet, ready to copy. */}
-        <pre className="mt-4 select-all overflow-x-auto rounded-xl bg-subtle p-4 text-sm">
+        <pre tabIndex={0} aria-label="Code for your website" role="region" className="mt-4 select-all overflow-x-auto rounded-xl bg-subtle p-4 text-sm">
           <code>{`<div data-hiring-board data-company="${company.slug}"></div>\n<script src="${SITE_URL}/embed/v1/widget.js" defer></script>`}</code>
         </pre>
         <p className="mt-4 text-sm text-muted">
